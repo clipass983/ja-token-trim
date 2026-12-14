@@ -64,11 +64,15 @@ const original = retrieve(result.id);
 const excerpt = retrieve(result.id, { start: 1, end: 20 });
 ```
 
-The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
+The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `csv`, `tsv`, `diff`, `stack`, `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?, maxChars?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
 
 The library and MCP server each keep a process-local LRU of up to 200 originals and 50 MiB of UTF-16 payload. Larger inputs are rejected. A miss returns `undefined` in the library or an MCP error. Keep a trusted server per session since anyone with access and an ID can read the original.
 
-Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-trim --crush`. Stats go to stderr. **The CLI cache disappears on exit.** Keep the input or use MCP/library retrieval.
+Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-trim --crush`. Stats go to stderr. By default the CLI cache disappears on exit.
+
+Library and MCP results include heuristic `originalTokens` and `crushedTokens`. Set `maxChars` (CLI `--max-chars`, minimum 48) to cap each preview including markers. If the structural preview is still too long, you get a sample prioritizing diagnostic lines or a prefix. CSV and TSV support one record per line. Diff previews favor changed lines and stack previews keep the first and last frames.
+
+For cross-process CLI retrieval, use an existing private directory dedicated to this cache. Run `ja-token-trim --crush --cache-dir DIR build.log`, then `ja-token-trim retrieve ID --cache-dir DIR`. You can also set `JA_TOKEN_TRIM_CACHE_DIR`. Originals are unencrypted. The CLI evicts oldest writes above 200 entries or 50 MiB. Entries expire 24 hours after creation and are removed on the next access. Concurrent access fails while the directory is locked.
 
 ### Synthetic agent traces
 
@@ -77,15 +81,22 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 | Synthetic input | Original | Preview | Reduction |
 |---|---:|---:|---:|
 | API JSON | 19,179 | 581 | 97.0% |
-| Build log | 24,927 | 5,013 | 79.9% |
+| Build log | 24,927 | 1,179 | 95.3% |
 | File listing | 12,400 | 3,237 | 73.9% |
 | Grep results | 19,385 | 5,098 | 73.7% |
 | Japanese meeting notes | 1,988 | 1,697 | 14.6% |
 | Source code | 11,067 | 6,990 | 36.8% |
 | Markdown table | 1,381 | 191 | 86.2% |
-| **Total** | **90,327** | **22,807** | **74.8%** |
+| CSV | 2,304 | 266 | 88.5% |
+| TSV | 2,304 | 266 | 88.5% |
+| Diff | 927 | 343 | 63.0% |
+| Stack | 1,083 | 230 | 78.8% |
+| Mixed (log) | 1,289 | 385 | 70.1% |
+| **Total** | **98,234** | **20,463** | **79.2%** |
 
-These seven seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
+On the original seven samples, reduction rose from 74.8% to 79.0%. The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
+
+These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 
 ## Claude Code hook
 

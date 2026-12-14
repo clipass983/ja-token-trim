@@ -14,7 +14,8 @@ const TOOLS = [
       type: "object", required: ["text"],
       properties: {
         text: { type: "string" },
-        kind: { type: "string", enum: ["json","log","grep","files","table","code","prose"] },
+        kind: { type: "string", enum: ["csv","tsv","diff","stack","json","log","grep","files","table","code","prose"] },
+        maxChars: { type: "integer", minimum: 48 },
         level: { type: "string", enum: ["light","balanced","max"] },
       },
     },

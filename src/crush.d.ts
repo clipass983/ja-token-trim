@@ -1,13 +1,16 @@
 import type { Level } from "./index";
-export type Kind = "json" | "log" | "grep" | "files" | "code" | "table" | "prose";
+export type Kind = "csv" | "tsv" | "stack" | "diff" | "json" | "log" | "grep" | "files" | "code" | "table" | "prose";
 export interface CrushOptions {
   kind?: Kind;
+  maxChars?: number;
   level?: Level;
 }
 export interface CrushResult {
   text: string;
   id: string;
   originalChars: number;
+  originalTokens: number;
+  crushedTokens: number;
   crushedChars: number;
   kind: Kind;
   truncated: boolean;

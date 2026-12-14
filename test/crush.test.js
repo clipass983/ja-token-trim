@@ -119,3 +119,106 @@ test("explicit kind, deep JSON, CRLF and invalid options", () => {
   assert.throws(() => crush("test",{level:"unknown"}));
   assert.throws(() => retrieve(result.id,{start:3,end:2}));
 });
+
+test("delimited rows preserve headers, quoted cells, rare states and outliers", () => {
+  for (const kind of ["csv","tsv"]) {
+    const data = sample("jobs."+kind).replace(/\n/g,"\r\n");
+    check(data,kind,data.split("\n")[0],'"batch, east"',"paused","9000");
+    const broken = data + '"unfinished';
+    assert.equal(crush(broken,{kind}).text,broken);
+  }
+  const csv = 'name,count\n' + '"a""b,c",2\n'.repeat(30);
+  check(csv,"csv",'"a""b,c"');
+});
+
+test("patch hunks and stack endpoints survive", () => {
+  check(sample("change.patch"),"diff","@@ -1,41","setting 19\n-timeout=4\n+timeout=9\n unchanged option 0");
+  check(sample("stack.txt"),"stack","load0 ","load29 ","Caused by:");
+  check("Traceback (most recent call last):\n" + Array.from({length:20},(_,i) =>
+    '  File "x.py", line '+i+'\n    call()\n').join("")+"ValueError: bad","stack","line 19","ValueError");
+  check("java.lang.RuntimeException: no result\n" + "    at com.demo.Job.run(Job.java:9)\n".repeat(25),"stack","RuntimeException");
+});
+
+test("mixed trace and colored counters preserve context and originals", () => {
+  check(sample("mixed.txt"),"log","upload failed",'{"request":"r-401","status":503}',"retry exhausted","WARN offline");
+  const logs = Array.from({length:50},(_,i) => "\x1b[32mINFO\x1b[0m job "+i+"\r\n").join("");
+  check(logs+"ERROR bad\r\nINFO job 51","log","range 0..48","job 49\r\nERROR bad\r\nINFO job 51");
+  const distinct = "INFO job A\nINFO job B\nINFO job C";
+  assert.equal(crush(distinct).text,distinct);
+});
+
+test("ambiguous prose, fences, NUL and very long lines pass through", () => {
+  for (const text of ["Error handling is hard.\nWarning signs are useful.",
+    "First, try this.\nThen, try that.\nFinally, stop.",
+    "```json\n"+sample("api.json")+"```", "INFO done\0\n".repeat(100),"x".repeat(1048576)]) {
+    assert.equal(crush(text).kind,"prose");
+    assert.equal(crush(text).text,text);
+  }
+});
+
+test("budgets include a complete marker, token estimates and no split surrogate", () => {
+  const {estimateTokens} = require("../src/compress");
+  for (const text of ["😀".repeat(300),sample("api.json"),sample("build.txt")]) {
+    const result = crush(text,{maxChars:81});
+    assert(result.text.length <= 81 && result.text.includes("id="+result.id+"]"));
+    assert(!/[\uD800-\uDFFF]/u.test(result.text));
+    assert.equal(result.originalTokens,estimateTokens(text));
+    assert.equal(result.crushedTokens,estimateTokens(result.text));
+    assert.equal(retrieve(result.id),text);
+  }
+  for (const maxChars of [47,NaN,48.5,"100"]) assert.throws(() => crush("a",{maxChars}));
+  const text = "INFO ok\n".repeat(30)+"ERROR urgent\n"+"INFO ok\n".repeat(30);
+  assert.match(crush(text,{maxChars:80}).text,/ERROR urgent/);
+  const response = run("../mcp/server.js",JSON.stringify({id:1,method:"tools/call",
+    params:{name:"crush_context",arguments:{text, maxChars:80}}}));
+  assert.deepEqual(JSON.parse(JSON.parse(response.stdout).result.content[0].text),crush(text,{maxChars:80}));
+});
+
+test("CLI cache round trips across processes, expires and rejects unsafe entries", () => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"jtt-"));
+  const text = sample("jobs.csv").trimEnd().replace(/\n/g,"\r\n");
+  const cli = (...args) => run("../bin/cli.js",text,...args,"--cache-dir",dir);
+  try {
+    const result = cli("--crush","--max-chars","80");
+    const id = crush(text).id;
+    assert.equal(result.stdout,crush(text,{maxChars:80}).text);
+    assert.equal(cli("retrieve",id).stdout,text);
+    assert.notEqual(cli("retrieve","../"+id).status,0);
+    const file = path.join(dir,"jtt-"+id+".utf16");
+    fs.writeFileSync(file,"corrupted");
+    assert.notEqual(cli("retrieve",id).status,0);
+    fs.utimesSync(file,1,1);
+    assert.notEqual(cli("retrieve",id).status,0);
+    assert(!fs.existsSync(file));
+    const other = path.join(dir,"unrelated");
+    fs.writeFileSync(other,"keep");
+    fs.symlinkSync(other,file);
+    assert.notEqual(cli("--crush").status,0);
+    assert.equal(fs.readFileSync(other,"utf8"),"keep");
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test("disk limits evict old entries and ignore unrelated files", () => {
+  const diskCache = require("../bin/cache");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"jtt-"));
+  const file = id => path.join(dir,"jtt-"+id+".utf16");
+  try {
+    for (let i=0;i<200;i++) fs.writeFileSync(file(String(i).padStart(16,"0")),"x");
+    const id = crush("example").id;
+    diskCache(dir,id,"example");
+    assert.equal(fs.readdirSync(dir).length,200);
+    assert.equal(diskCache(dir,id),"example");
+    const large = file("aaaaaaaaaaaaaaaa");
+    fs.writeFileSync(large,"");
+    fs.truncateSync(large,50*1024*1024);
+    const past = new Date(Date.now()-60000);
+    fs.utimesSync(large,past,past);
+    diskCache(dir,crush("next").id,"next");
+    assert(!fs.existsSync(large));
+    assert.equal(diskCache(dir,id),"example");
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

@@ -13,17 +13,23 @@ const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
 let crushing = false, level = "balanced", stats = false, audit = false, json = false;
 const files = [];
+const diskCache = require("./cache");
+let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars;
+const retrieving = args[0] === "retrieve";
+if (retrieving) args.shift();
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--") { files.push(...args.slice(i + 1)); break; }
   if (a === "--level") level = args[++i];
   else if (a.startsWith("--level=")) level = a.slice(8);
+  else if (a === "--cache-dir") cacheDir = args[++i] || "";
+  else if (a === "--max-chars") maxChars = Number(args[++i]);
   else if (a === "--crush") crushing = true;
   else if (a === "--stats") stats = true;
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--stats] [--audit] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--crush summarizes agent context with stats on stderr. CLI cache expires on exit. Retrieve originals in MCP/library mode only.");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--stats] [--audit] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR");
     process.exit(0);
   } else files.push(a);
 }
@@ -33,12 +39,13 @@ if (!["light", "balanced", "max"].includes(level)) {
 }
 
 function report(name, text) {
-  const result = crushing && crush(text, {level});
+  const result = crushing && crush(text, {level,maxChars});
+  if (crushing && cacheDir) diskCache(cacheDir,result.id,text);
   const out = crushing ? result.text : compress(text, level);
   if (crushing) console.error(`[ja-token-trim] ${name} ${result.kind} ${text.length} -> ${out.length} chars (id=${result.id})`);
-  const before = estimateTokens(text), after = estimateTokens(out);
+  const before = result.originalTokens ?? estimateTokens(text), after = result.crushedTokens ?? estimateTokens(out);
   const pct = before ? ((1 - after / before) * 100).toFixed(1) : "0.0";
-  return { name, out, before, after, pct, charsBefore: text.length, charsAfter: out.length };
+  return { ...(crushing ? {id:result.id,kind:result.kind} : {}), name, out, before, after, pct, charsBefore: text.length, charsAfter: out.length };
 }
 
 function main(inputs) {
@@ -51,7 +58,7 @@ function main(inputs) {
     if (audit) {
       console.log(`${r.name}: ~${r.before} -> ~${r.after} tokens (-${r.pct}%, ${r.charsBefore} -> ${r.charsAfter} chars, level=${level})`);
     } else {
-      process.stdout.write(r.out + (!r.out || r.out.endsWith("\n") ? "" : "\n"));
+      process.stdout.write(r.out + (maxChars !== undefined || !r.out || r.out.endsWith("\n") ? "" : "\n"));
       if (stats) console.error(`[ja-token-trim] ~${r.before} -> ~${r.after} tokens (-${r.pct}%)`);
     }
   }
@@ -67,7 +74,12 @@ function readInput(file) {
 }
 
 try {
-  main((files.length ? files : [0]).map(readInput));
+  if (cacheDir === "") throw new Error("Expected a cache directory");
+  if (retrieving) {
+    if (files.length !== 1 || !cacheDir) throw new Error("Usage: ja-token-trim retrieve ID --cache-dir DIR");
+    process.stdout.write(diskCache(cacheDir,files[0]));
+  } else if (maxChars !== undefined && !crushing) throw new Error("--max-chars requires --crush");
+  else main((files.length ? files : [0]).map(readInput));
 } catch (error) {
   console.error(`ja-token-trim: ${error.message}`);
   process.exitCode = 1;

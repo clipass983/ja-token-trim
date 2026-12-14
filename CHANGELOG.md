@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-14)
+
+- Added CSV, TSV, unified diff and stack previews. Log previews group trailing counters with ranges and recognize ANSI colors.
+- Added token estimates and an optional `maxChars` budget to the library and MCP. CLI supports `--max-chars` and opt-in persistent retrieval via `--cache-dir` or `JA_TOKEN_TRIM_CACHE_DIR`.
+- The original seven synthetic traces fell from 22,807 to 18,973 preview characters (74.8% to 79.0% reduction). Across twelve seeded samples, 98,234 characters became 20,463 (79.2% reduction). The mixed trace was detected as a log.
+- Added per-sample timing runs and reduced temporary allocations in dense row sampling.
+
 ## 0.3.0 (2026-12-14)
 
 - Added `ja-token-trim/crush` with deterministic previews for JSON, logs, grep results, file listings, code, prose and Markdown tables.

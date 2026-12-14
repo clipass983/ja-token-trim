@@ -1,0 +1,46 @@
+diff --git a/demo b/demo
+--- a/demo
++++ b/demo
+@@ -1,41 +1,41 @@
+ unchanged setting 0
+ unchanged setting 1
+ unchanged setting 2
+ unchanged setting 3
+ unchanged setting 4
+ unchanged setting 5
+ unchanged setting 6
+ unchanged setting 7
+ unchanged setting 8
+ unchanged setting 9
+ unchanged setting 10
+ unchanged setting 11
+ unchanged setting 12
+ unchanged setting 13
+ unchanged setting 14
+ unchanged setting 15
+ unchanged setting 16
+ unchanged setting 17
+ unchanged setting 18
+ unchanged setting 19
+-timeout=4
++timeout=9
+ unchanged option 0
+ unchanged option 1
+ unchanged option 2
+ unchanged option 3
+ unchanged option 4
+ unchanged option 5
+ unchanged option 6
+ unchanged option 7
+ unchanged option 8
+ unchanged option 9
+ unchanged option 10
+ unchanged option 11
+ unchanged option 12
+ unchanged option 13
+ unchanged option 14
+ unchanged option 15
+ unchanged option 16
+ unchanged option 17
+ unchanged option 18
+ unchanged option 19

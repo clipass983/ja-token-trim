@@ -39,3 +39,18 @@ write("source.js", 'import { normalize } from "./utils.js";\n' + rows(40,i =>
 }`).join("\n"));
 write("table.md", "| ID | 担当 | 時間 |\n| --- | --- | ---: |\n" +
   rows(80,i => `| ${i} | ${["山本","田中"][random(2)]} | ${i===45 ? 9999 : random(100)} |`).join("\n"));
+
+for (const sep of [",","\t"]) {
+  write(sep === "," ? "jobs.csv" : "jobs.tsv", [
+    ["id","queue","ms","state"].join(sep),
+    ...rows(100, i => [i,'"batch, east"',i === 35 ? 9000 : random(100),i === 70 ? "paused" : "ok"].join(sep))
+  ].join("\n"));
+}
+write("change.patch", ["diff --git a/demo b/demo","--- a/demo","+++ b/demo","@@ -1,41 +1,41 @@",
+  ...rows(20,i => " unchanged setting " + i),"-timeout=4","+timeout=9",
+  ...rows(20,i => " unchanged option " + i)].join("\n"));
+write("stack.txt", ["TypeError: missing result",...rows(30,i =>
+  "    at load" + i + " (/app/jobs.js:" + random(500) + ":9)"),"Caused by: unavailable"].join("\n"));
+write("mixed.txt", [...rows(28,i => "12:04:" + String(i).padStart(2,"0") + " INFO fetched batch " + i),
+  '12:04:28 ERROR upload failed', '{"request":"r-401","status":503}', "Error: retry exhausted",
+  ...rows(9,i => "    at retry" + i + " (/app/upload.js:41:2)"),"12:04:30 WARN offline"].join("\n"));
