@@ -14,6 +14,7 @@ let level = "balanced", stats = false, audit = false, json = false;
 const files = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
+  if (a === "--") { files.push(...args.slice(i + 1)); break; }
   if (a === "--level") level = args[++i];
   else if (a.startsWith("--level=")) level = a.slice(8);
   else if (a === "--stats") stats = true;
@@ -46,17 +47,24 @@ function main(inputs) {
     if (audit) {
       console.log(`${r.name}: ~${r.before} -> ~${r.after} tokens (-${r.pct}%, ${r.charsBefore} -> ${r.charsAfter} chars, level=${level})`);
     } else {
-      process.stdout.write(r.out + (r.out.endsWith("\n") ? "" : "\n"));
+      process.stdout.write(r.out + (!r.out || r.out.endsWith("\n") ? "" : "\n"));
       if (stats) console.error(`[ja-token-trim] ~${r.before} -> ~${r.after} tokens (-${r.pct}%)`);
     }
   }
 }
 
-if (files.length) {
-  main(files.map((f) => [f, fs.readFileSync(f, "utf8")]));
-} else {
-  let buf = "";
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (d) => (buf += d));
-  process.stdin.on("end", () => main([["stdin", buf]]));
+function readInput(file) {
+  const bytes = fs.readFileSync(file);
+  const text = bytes.toString("utf8");
+  if (bytes.includes(0) || !Buffer.from(text).equals(bytes)) {
+    throw new Error("expected UTF-8 text without NUL bytes");
+  }
+  return [file === 0 ? "stdin" : file, text];
+}
+
+try {
+  main((files.length ? files : [0]).map(readInput));
+} catch (error) {
+  console.error(`ja-token-trim: ${error.message}`);
+  process.exitCode = 1;
 }

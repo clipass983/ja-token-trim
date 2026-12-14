@@ -31,7 +31,15 @@ const rl = readline.createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   if (!line.trim()) return;
   let msg;
-  try { msg = JSON.parse(line); } catch { return; }
+  try { msg = JSON.parse(line); } catch {
+    send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+    return;
+  }
+  if (!msg || typeof msg.method !== "string") {
+    send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
+    return;
+  }
+  if (msg.id === undefined) return;
   const { id, method, params } = msg;
   if (method === "initialize") {
     send({ jsonrpc: "2.0", id, result: {
@@ -44,15 +52,21 @@ rl.on("line", (line) => {
   } else if (method === "tools/call") {
     const name = params && params.name;
     const a = (params && params.arguments) || {};
+    if (typeof a.text !== "string" ||
+        (name === "compress_japanese_prompt" && a.level !== undefined &&
+         !["light", "balanced", "max"].includes(a.level))) {
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected string text and a valid level" } });
+      return;
+    }
     let text;
     if (name === "compress_japanese_prompt") {
-      const out = compress(String(a.text || ""), a.level || "balanced");
-      const before = estimateTokens(String(a.text || "")), after = estimateTokens(out);
+      const out = compress(a.text, a.level || "balanced");
+      const before = estimateTokens(a.text), after = estimateTokens(out);
       text = `${out}\n\n[ja-token-trim] ~${before} -> ~${after} tokens (-${before ? ((1 - after / before) * 100).toFixed(1) : 0}%)`;
     } else if (name === "estimate_tokens") {
-      text = String(estimateTokens(String(a.text || "")));
+      text = String(estimateTokens(a.text));
     } else {
-      send({ jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool: ${name}` } });
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool: ${JSON.stringify(name)}` } });
       return;
     }
     send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });

@@ -1,1 +1,39 @@
-{"bin":{"ja-token-trim":"bin/cli.js","ja-token-trim-mcp":"mcp/server.js"},"description":"Deterministic Japanese prompt compression for LLMs. No API, no model, no network. Strips keigo, filler and redundancy while protecting code, URLs and quotes.","engines":{"node":">=18"},"files":["src","bin","mcp","benchmark","examples","README.md","README.ja.md","LICENSE"],"keywords":["japanese","prompt-compression","llm","token","claude-code","mcp","keigo","nlp"],"license":"MIT","main":"src/compress.js","name":"ja-token-trim","scripts":{"benchmark":"node benchmark/run.js","test":"node test/compress.test.js"},"types":"src/index.d.ts","version":"0.1.0"}
+{
+  "bin": {
+    "ja-token-trim": "bin/cli.js",
+    "ja-token-trim-mcp": "mcp/server.js"
+  },
+  "description": "Deterministic Japanese prompt compression for LLMs. No API, no model, no network. Strips keigo, filler and redundancy while protecting code, URLs and quotes.",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "src",
+    "bin",
+    "mcp",
+    "benchmark",
+    "examples",
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "japanese",
+    "prompt-compression",
+    "llm",
+    "token",
+    "claude-code",
+    "mcp",
+    "keigo",
+    "nlp"
+  ],
+  "license": "MIT",
+  "main": "src/compress.js",
+  "name": "ja-token-trim",
+  "scripts": {
+    "benchmark": "node benchmark/run.js",
+    "test": "node test/compress.test.js"
+  },
+  "types": "src/index.d.ts",
+  "version": "0.2.0"
+}

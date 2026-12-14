@@ -54,4 +54,218 @@ for (const level of ["light", "balanced", "max"]) {
     {protectWords:["製品について","製品"]}).includes("製品について"), true);
   assert.strictEqual(compress("a", level, {customDict:Array(30).fill(["a","aa"])}), "a");
 }
+
+// Include a compressible suffix so that a fallback to the original cannot
+// conceal damage to the prefix.
+for (const level of ["light", "balanced", "max"]) {
+  const end = level === "max" ? "" : "。";
+  const request = "ご確認いただけますと幸いです。";
+  for (const prefix of [
+    "あまり高くない。できるだけ多く。ちょっと待って。ももは果物。はがきも買う。",
+    "消えてしまいます。走ることができる。話しませんでした。席を外します。",
+    "説明してくださいませんでした。承認していただけますかどうかは不明。",
+    "これは義務ではなかったか。資料をPDFでください。身についてはいる。ことによっては別。",
+    "AもBも必須。100万円、200万円。第１条、第２条。3.14、-2.50%。",
+    "I just need one. This is very important. Make sure to never delete it.",
+    "- 手順をもう一度繰り返す\n- 手順をもう一度繰り返す\n  - 子項目  \n\n",
+    "|  A  |  B  |\r\n| --- | --- |\r\n|  1  |  2  |\r\n",
+    "    Please keep  this ご確認ください。\n",
+    "~~~/js\nご確認ください。\n~~~\n",
+    "````md\n```\nご確認ください。\n```\n````\n",
+    "```js\nconst s = '```';\nご確認ください。\n```\n",
+    "``ご確認ください。 ` ご確認ください。``",
+    "「外『内』ご確認ください。」https://example.org/ご確認ください。 ",
+    "a+tag@sub.example-domain.jp ",
+  ]) {
+    assert.strictEqual(compress(prefix + request, level), prefix + "確認して" + end, prefix);
+  }
+  for (const [input, expected] of [
+    ["お手数ですが、ご確認のほどよろしくお願い申し上げます。", "確認して"],
+    ["ご多忙のところ恐縮ですが、ご返信いただければと存じます。", "返信して"],
+    ["読んでいただけますでしょうか。", "読んで"],
+    ["教えていただけますと幸いでございます。", "教えて"],
+    ["ご意見をいただければ幸いです。", "意見をください"],
+    ["削除しないでください。", "削除しないで"],
+    ["ご覧いただきたく存じます。", "見て"],
+    ["集計することができない。", "集計できない"],
+  ]) assert.strictEqual(compress(input, level), expected + end);
+  for (const span of ["~~~/js\nご確認ください。", "``ご確認ください。", "「未完の引用 ご確認ください。"]) {
+    assert.strictEqual(compress(request + "\n" + span, level), "確認して" + end + "\n" + span);
+  }
+  for (const input of ["", "\0" + request, "\uFFFD" + request, "  \n\t"]) {
+    assert.strictEqual(compress(input, level), input);
+  }
+  const opts = {protectWords:["aba"], customDict:[["ba",""],["example","x"],["domain","x"],["jp",""]]};
+  assert.strictEqual(compress("ababa a@sub.example-domain.jp " + request, level, opts),
+    "ababa a@sub.example-domain.jp 確認して" + end);
+  for (const to of ["b","longer",""]) {
+    assert.strictEqual(compress("a", level, {customDict:[["a",to]]}), "a");
+  }
+}
+assert.strictEqual(compress("確認しません。"), "確認しない。");
+assert.strictEqual(compress("確認しませんでした。"), "確認しませんでした。");
+assert.strictEqual(compress("食べることができる。"), "食べられる。");
+assert.strictEqual(compress("検討を実施し、調査を行う。"), "検討し、調査する。");
+assert.strictEqual(compress("仕様について、詳しく教えてください。"), "仕様を詳しく教えて。");
+assert.strictEqual(compress("ご確認ください。", "bogus"), compress("ご確認ください。"));
+for (const opts of [{customDict:[null]}, {protectWords:[5]}, {customDict:"bad"}, {customDict:Array(2)}]) {
+  assert.strictEqual(compress("ご確認ください。", "max", opts), "ご確認ください。");
+}
+assert.strictEqual(estimateTokens(""), 0);
+assert.strictEqual(estimateTokens(1234), 1);
+const huge = "ご確認ください。\n".repeat(20000);
+assert.strictEqual(compress(huge), "確認して。\n".repeat(20000));
+assert.strictEqual(compress(" ".repeat(100000) + "x"), " ".repeat(100000) + "x");
+
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+// Use file descriptors for stdio so the tests also run without socket pairs.
+function run(script, input, ...args) {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "ja-token-trim-"));
+  const files = ["stdin", "stdout", "stderr"].map(name => path.join(dir, name));
+  const stdio = [];
+  try {
+    fs.writeFileSync(files[0], input);
+    for (const file of files) stdio.push(fs.openSync(file, stdio.length ? "w" : "r"));
+    const result = spawnSync(process.execPath, [require.resolve(script), ...args], { stdio, timeout:10000 });
+    assert.ifError(result.error);
+    return { status:result.status, stdout:fs.readFileSync(files[1], "utf8"), stderr:fs.readFileSync(files[2], "utf8") };
+  } finally {
+    stdio.forEach(fd => fs.closeSync(fd));
+    fs.rmSync(dir, { recursive:true });
+  }
+}
+const cli = (input, ...args) => run("../bin/cli.js", input, ...args);
+assert.strictEqual(cli("").stdout, "");
+assert.strictEqual(cli(huge).stdout, "確認して。\n".repeat(20000));
+assert.strictEqual(cli("", "--level", "bad").status, 2);
+assert.strictEqual(cli("", "--level").status, 2);
+assert.strictEqual(cli("", "--", "--missing-file").status, 1);
+assert.strictEqual(JSON.parse(cli("ご確認ください。", "--json").stdout)[0].output, "確認して。");
+for (const input of [Buffer.from([0xff]), "a\0b"]) {
+  const result = cli(input);
+  assert.strictEqual(result.status, 1);
+  assert.strictEqual(result.stdout, "");
+}
+const call = (id, args) => JSON.stringify({jsonrpc:"2.0", id, method:"tools/call",
+  params:{name:"compress_japanese_prompt", arguments:args}});
+const server = run("../mcp/server.js", ["{", "null", call(1, {text:123}), call(2, {text:"",level:"bad"}),
+  call(undefined, {text:""}), call(0, {text:"ご確認ください。"})].join("\n"));
+assert.strictEqual(server.status, 0, server.stderr);
+const replies = server.stdout.trim().split("\n").map(JSON.parse);
+assert.deepStrictEqual(replies.slice(0,4).map(r => r.error.code), [-32700,-32600,-32602,-32602]);
+assert.strictEqual(replies.length, 5);
+assert.strictEqual(replies[4].id, 0);
+assert(replies[4].result.content[0].text.startsWith("確認して。"));
+// Fresh prompts. Each row also runs inside a protected span, and beside
+// another request so the shorter-only fallback cannot hide a failed guard.
+const balancedCases = [
+  ["予算について再検討して", "予算を再検討して", "予算について検討中"],
+  ["気候について考察して", "気候を考察して", "気候について考察中"],
+  ["税制について協議が行われました", "税制を協議した", "税制について協議が必要"],
+  ["雪を想定した場合、休校", "雪を想定すれば、休校", "雪を想定した場合だけ"],
+  ["印刷した場合も鮮明", "印刷しても鮮明", "印刷した場合もある"],
+  ["延期を実施することについては慎重に", "延期には慎重に", "延期を実施しないこと"],
+  ["気温が上昇している原因として考えられることについて考察して", "気温が上昇している原因の候補を考察して", "上昇しない原因を考察して"],
+  ["回復傾向にある状況です", "回復傾向だ", "回復傾向にある状況なら"],
+  ["倍増という形で変化している", "倍増と変化している", "倍増という形では変化しない"],
+  ["市内の範囲内に限定", "市内の範囲に限定", "市内の範囲外に限定"],
+  ["店の担当者の方で、親切", "店の担当者で、親切", "店の担当者の方が早い"],
+  ["修理にはどれくらいの時間がかかるのか", "修理にはどれくらい時間がかかるか", "どれくらいの時間がかかるのか不明"],
+  ["ターゲットとしては、学生", "対象としては、学生", "ターゲットとしてはずす"],
+  ["できるだけ平易な文", "極力平易な文", "できるだけ多く"],
+  ["なぜ飛ぶのかについても説明して", "なぜ飛ぶのかも説明して", "なぜ飛ぶのかについて考える"],
+  ["なぜ光るのかについて、図で説明して", "なぜ光るのか、図で説明して", "なぜ光るのかについて、調べて"],
+  ["速度についても教えて", "速度も教えて", "速度についても疑問"],
+  ["手紙を、母に送る", "手紙を母に送る", "1を、2にする"],
+  ["予定は、明日", "予定は明日", "1は、2より小さい"],
+  ["物価について、質問", "物価に関し、質問", "身について、安心"],
+  ["言葉使いについては、丁寧に", "言葉使いは、丁寧に", "使いについては、未定"],
+  ["誰に頼めばよいのか、教えて", "誰に頼めばよいか、教えて", "頼めばよいのか不明"],
+  ["休憩することが重要", "休憩するのが重要", "休憩しないことが重要"],
+  ["保存できるような機能", "保存できる機能", "保存できるような気がする"],
+  ["進むべきであるとの声", "進むべきとの声", "進むべきではないとの声"],
+  ["開催する予定の祭り", "開催予定の祭り", "開催しない予定の祭り"],
+  ["水が漏れることがないように", "水が漏れないように", "水が漏れることがないとは言えない"],
+  ["資料を比べるようにして", "資料を比べて", "比べるようにしてから"],
+  ["自動で保存されるようにして", "自動で保存されるように", "保存されるようにしておく"],
+  ["欠席についてお詫びをする", "欠席を詫びる", "欠席についてお詫びをしない"],
+  ["練習をする余裕", "練習する余裕", "練習をする理由"],
+  ["何の検査を実施しているのか", "何の検査をしているのか", "検査を実施していない"],
+  ["質問をしますので、待って", "質問するので、待って", "質問をしませんので"],
+  ["地理について質問させて", "地理について質問", "地理について質問させてほしい"],
+  ["証拠に基づいて、判断", "証拠に基づき、判断", "証拠に基づいていない"],
+  ["海に対してどんな影響を与えているのか", "海にどんな影響を与えているのか", "海に対してどんな態度か"],
+  ["親の立場から見た場合に危険", "親の立場で見ると危険", "親の立場から見た場合に限る"],
+  ["雨が降っているにもかかわらず、開催", "雨が降っているのに、開催", "雨にもかかわらず、開催"],
+  ["一方で、秋は涼しい", "一方、秋は涼しい", "増える一方で、困る"],
+  ["今週の水曜日に集合", "今週水曜に集合", "毎週の水曜日に集合"],
+  ["アプリケーションを起動", "アプリを起動", "アプリケーション層"],
+  ["スマートフォンを充電", "スマホを充電", "スマートフォント"],
+  ["ペンを使用するため", "ペンを使うため", "再使用するため"],
+  ["広く使用されている", "広く使われている", "再使用されている"],
+  ["筆を使用して", "筆を使って", "筆を使用してから"],
+];
+// Commas can separate nouns, and について can mean arrival.
+for (const input of [
+  "もも、リンゴ、かに、海老、しょうが、昆布",
+  "東京駅について、電車を待つ",
+  "次の週に関し、相談",
+  "資料を確認するのが重要",
+  "再使用して",
+  "印刷した場合もある",
+  "値が下がらないかどうかも確認して",
+  "走ることができる。あまり走らない",
+]) {
+  assert.strictEqual(compress(input + "。ご確認ください", "max"), input + "。確認して");
+}
+const maxCases = [
+  ["以下の資料に関し、質問", "下記資料：質問", "以下の3点"],
+  ["以下の表を読む", "下記表を読む", "10以下の数"],
+  ["特に、冬は寒い", "特に冬は寒い", "例えば、20人"],
+  ["歩き、極力静かに", "歩き極力静かに", "1、2、3"],
+  ["雪が降って、休校", "雪が降って休校", "雨で、3日休校"],
+  ["比較し、選ぶ", "比較し選ぶ", "比較し、2個選ぶ"],
+  ["理由を列挙して", "理由を列挙", "列挙してから"],
+  ["十分かどうか、意見をください", "十分かどうか、意見求む", "意見をください"],
+  ["準備するのが重要", "準備が重要", "準備しないのが重要"],
+  ["延期することで合意した", "延期することで合意", "延期することで合意したい"],
+  ["移転することになった", "移転することに", "移転することになったら"],
+  ["高いとの意見が出た", "高いとの意見あり", "高いとの意見が出たら"],
+  ["遅いとの指摘があった", "遅いとの指摘あり", "遅いとの指摘があったら"],
+  ["歴史について質問", "歴史の質問", "歴史について質問中"],
+  ["旅するという方々を想定", "旅する人々を想定", "旅するという説"],
+  ["すぐ読めるという手軽さ", "すぐ読める手軽さ", "読めるという噂"],
+  ["客の立場で見ると", "客から見ると", "客の立場で考える"],
+  ["分かりやすい本", "分かり易い本", "分かりにくい本"],
+  ["だいたいどれくらい時間がかかるか。", "概算所要時間は？", "所要時間はどれくらいか"],
+  ["申し込み先", "申込先", "申し込みたい"],
+  ["取り組みを紹介", "取組を紹介", "取り組みたい"],
+  ["ナビゲーションメニューを開く", "ナビメニューを開く", "ナビゲーション機器"],
+  ["電子レンジで温める", "レンジで温める", "電子レンジで温めない"],
+  ["図を交えながら説明", "図を交え説明", "図を交えながら説明する"],
+  ["失敗の例を示す場合は", "失敗の例を示す際は", "失敗の例を示す場合だけ"],
+  ["研究のための費用", "研究用費用", "家族のための時間"],
+  ["急ぐ必要がある", "急ぐ必要あり", "急ぐ必要があるとは限らない"],
+];
+for (const [level, cases] of [["balanced", balancedCases], ["max", maxCases]]) {
+  for (const [input, expected, guard] of cases) {
+    assert.strictEqual(compress(input, level), expected, input);
+    const suffix = "。ご確認ください";
+    assert.strictEqual(compress(guard + suffix, level), guard + "。確認して", guard);
+    assert.strictEqual(compress(input + suffix, level, { protectWords:[input] }),
+      input + "。確認して", input);
+  }
+}
+for (const {text} of samples) {
+  for (const level of ["light","balanced","max"]) {
+    const out = compress(text, level);
+    assert.deepStrictEqual(out.match(/[0-9０-９]+(?:[.,][0-9０-９]+)*/g),
+      text.match(/[0-9０-９]+(?:[.,][0-9０-９]+)*/g));
+    for (const span of text.match(/```[\s\S]*?```|「[^」]*」|https?:\/\/\S+/g) || []) {
+      assert(out.includes(span));
+    }
+  }
+}
 console.log("all tests passed");
