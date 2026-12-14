@@ -15,7 +15,8 @@
     "examples",
     "README.md",
     "README.ja.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "japanese",
@@ -32,8 +33,18 @@
   "name": "ja-token-trim",
   "scripts": {
     "benchmark": "node benchmark/run.js",
-    "test": "node test/compress.test.js"
+    "test": "node test/compress.test.js && node test/crush.test.js",
+    "benchmark:crush": "node benchmark/crush-run.js"
   },
   "types": "src/index.d.ts",
-  "version": "0.2.0"
+  "version": "0.3.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/compress.js"
+    },
+    "./crush": "./src/crush.js",
+    "./src/compress": "./src/compress.js",
+    "./*": "./*"
+  }
 }

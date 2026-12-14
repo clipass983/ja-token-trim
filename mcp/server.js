@@ -1,11 +1,38 @@
 #!/usr/bin/env node
 // Minimal MCP stdio server (no dependencies).
-// Tools: compress_japanese_prompt, estimate_tokens
+
 "use strict";
 const readline = require("readline");
 const { compress, estimateTokens } = require("../src/compress.js");
 
+const { crush, retrieve } = require("../src/crush");
 const TOOLS = [
+  {
+    name: "crush_context",
+    description: "Summarize agent output. Returns JSON with text, counts and a process-local retrieval id.",
+    inputSchema: {
+      type: "object", required: ["text"],
+      properties: {
+        text: { type: "string" },
+        kind: { type: "string", enum: ["json","log","grep","files","table","code","prose"] },
+        level: { type: "string", enum: ["light","balanced","max"] },
+      },
+    },
+  },
+  {
+    name: "retrieve_original",
+    description: "Read cached original by id, optionally by 1-based inclusive line range.",
+    inputSchema: {
+      type: "object", required: ["id"],
+      properties: {
+        id: { type: "string" },
+        range: {
+          type: "object", required: ["start","end"],
+          properties: { start: {type:"integer", minimum:1}, end: {type:"integer", minimum:1} },
+        },
+      },
+    },
+  },
   {
     name: "compress_japanese_prompt",
     description: "Compress a Japanese prompt deterministically (keigo/filler/redundancy removal). Code blocks, URLs, emails and 「quotes」 are preserved. No network, no model call.",
@@ -28,7 +55,13 @@ const TOOLS = [
 function send(obj) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 
 const rl = readline.createInterface({ input: process.stdin });
-rl.on("line", (line) => {
+rl.on("line", line => {
+  try { handle(line); } catch {
+    send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
+  }
+});
+
+function handle(line) {
   if (!line.trim()) return;
   let msg;
   try { msg = JSON.parse(line); } catch {
@@ -45,13 +78,23 @@ rl.on("line", (line) => {
     send({ jsonrpc: "2.0", id, result: {
       protocolVersion: (params && params.protocolVersion) || "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name: "ja-token-trim", version: "0.1.0" },
+      serverInfo: { name: "ja-token-trim", version: require("../package.json").version },
     }});
   } else if (method === "tools/list") {
     send({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
   } else if (method === "tools/call") {
     const name = params && params.name;
     const a = (params && params.arguments) || {};
+    if (name === "crush_context" || name === "retrieve_original") {
+      try {
+        const text = name === "crush_context" ? JSON.stringify(crush(a.text, a)) : retrieve(a.id, a.range);
+        if (text === undefined) throw new Error("Unknown or evicted id");
+        send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      } catch (error) {
+        send({ jsonrpc: "2.0", id, error: { code: -32602, message: error.message } });
+      }
+      return;
+    }
     if (typeof a.text !== "string" ||
         (name === "compress_japanese_prompt" && a.level !== undefined &&
          !["light", "balanced", "max"].includes(a.level))) {
@@ -75,4 +118,4 @@ rl.on("line", (line) => {
   } else if (id !== undefined && !String(method).startsWith("notifications/")) {
     send({ jsonrpc: "2.0", id, error: { code: -32601, message: `method not found: ${method}` } });
   }
-});
+}

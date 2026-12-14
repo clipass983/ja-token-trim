@@ -9,19 +9,21 @@
 const fs = require("fs");
 const { compress, estimateTokens } = require("../src/compress.js");
 
+const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
-let level = "balanced", stats = false, audit = false, json = false;
+let crushing = false, level = "balanced", stats = false, audit = false, json = false;
 const files = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--") { files.push(...args.slice(i + 1)); break; }
   if (a === "--level") level = args[++i];
   else if (a.startsWith("--level=")) level = a.slice(8);
+  else if (a === "--crush") crushing = true;
   else if (a === "--stats") stats = true;
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--level light|balanced|max] [--stats] [--audit] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--stats] [--audit] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--crush summarizes agent context with stats on stderr. CLI cache expires on exit. Retrieve originals in MCP/library mode only.");
     process.exit(0);
   } else files.push(a);
 }
@@ -31,7 +33,9 @@ if (!["light", "balanced", "max"].includes(level)) {
 }
 
 function report(name, text) {
-  const out = compress(text, level);
+  const result = crushing && crush(text, {level});
+  const out = crushing ? result.text : compress(text, level);
+  if (crushing) console.error(`[ja-token-trim] ${name} ${result.kind} ${text.length} -> ${out.length} chars (id=${result.id})`);
   const before = estimateTokens(text), after = estimateTokens(out);
   const pct = before ? ((1 - after / before) * 100).toFixed(1) : "0.0";
   return { name, out, before, after, pct, charsBefore: text.length, charsAfter: out.length };

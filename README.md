@@ -51,7 +51,41 @@ The library defaults to `balanced` for unknown levels. The CLI and MCP tool reje
 npx -y ja-token-trim-mcp
 ```
 
-Tools: `compress_japanese_prompt`, `estimate_tokens`. Zero dependencies, stdio transport.
+Tools include `compress_japanese_prompt`, `estimate_tokens`, `crush_context` and `retrieve_original`. Zero dependencies, stdio transport.
+
+## Agent context and retrieval
+
+Use `compress()` for human prompts. Use `crush()` when an agent can inspect a shorter preview and fetch details later. It samples structured rows, groups paths, counts repeated log messages, elides recognizable code bodies and deduplicates prose paragraphs. Markers include the original's ID. If the preview would be as long as the input, the original is returned.
+
+```js
+const { crush, retrieve } = require("ja-token-trim/crush");
+const result = crush(text, { level: "balanced" });
+const original = retrieve(result.id);
+const excerpt = retrieve(result.id, { start: 1, end: 20 });
+```
+
+The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
+
+The library and MCP server each keep a process-local LRU of up to 200 originals and 50 MiB of UTF-16 payload. Larger inputs are rejected. A miss returns `undefined` in the library or an MCP error. Keep a trusted server per session since anyone with access and an ID can read the original.
+
+Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-trim --crush`. Stats go to stderr. **The CLI cache disappears on exit.** Keep the input or use MCP/library retrieval.
+
+### Synthetic agent traces
+
+Regenerate with `node benchmark/crush-generate.js` and measure with `npm run benchmark:crush`. Counts include markers and use JavaScript string lengths (UTF-16 code units). The total is weighted by input length.
+
+| Synthetic input | Original | Preview | Reduction |
+|---|---:|---:|---:|
+| API JSON | 19,179 | 581 | 97.0% |
+| Build log | 24,927 | 5,013 | 79.9% |
+| File listing | 12,400 | 3,237 | 73.9% |
+| Grep results | 19,385 | 5,098 | 73.7% |
+| Japanese meeting notes | 1,988 | 1,697 | 14.6% |
+| Source code | 11,067 | 6,990 | 36.8% |
+| Markdown table | 1,381 | 191 | 86.2% |
+| **Total** | **90,327** | **22,807** | **74.8%** |
+
+These seven seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 
 ## Claude Code hook
 

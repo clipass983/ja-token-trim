@@ -38,4 +38,38 @@ const { compress } = require("ja-token-trim");
 compress("ご確認いただけますと幸いです。", "balanced"); // "確認して。"
 ```
 
+## エージェント向けの圧縮と原文取得
+
+人が書いたプロンプトには `compress()`、ログや検索結果などを短く表示し、必要な箇所を後から読み直す場合には `crush()` を使います。省略箇所には原文の ID を含む印が付きます。印を含めて短くならない場合は原文を返します。
+
+```js
+const { crush, retrieve } = require("ja-token-trim/crush");
+const result = crush(text, { level: "balanced" });
+const original = retrieve(result.id);
+const excerpt = retrieve(result.id, { start: 1, end: 20 });
+```
+
+戻り値は `text`、`id`、`kind`、`originalChars`、`crushedChars`、`truncated` です。自動判定を上書きするには `kind` に `json`、`log`、`grep`、`files`、`code`、`table`、`prose` のいずれかを指定します。`level` は文章に適用されます。MCP の `crush_context` に `{text, kind?, level?}` を渡すと結果が JSON 文字列で返ります。同じサーバーの `retrieve_original` に `{id, range?: {start, end}}` を渡して原文を取得できます。行番号は 1 から始まり、終了行も含みます。
+
+原文はプロセス内の LRU キャッシュに最大 200 件、UTF-16 換算で合計 50 MiB まで保持します。上限を超える単一入力は受け付けません。期限切れ・未知の ID にはライブラリは `undefined`、MCP はエラーを返します。ID が分かると原文を読めるため、信頼できるセッションごとにサーバーを分けてください。
+
+`npx ja-token-trim --crush build.log` または標準入力で利用でき、統計は標準エラー出力に表示されます。**CLI 終了時にキャッシュは消えます。** 原文を残すか、MCP またはライブラリを利用してください。
+
+### 合成データによる測定
+
+`node benchmark/crush-generate.js` で固定シードから入力を再生成し、`npm run benchmark:crush` で測定できます。文字数は省略の印を含む UTF-16 コード単位数です。全体の削減率は合計文字数から算出しています。
+
+| 合成データ | 原文 | 圧縮後 | 削減率 |
+|---|---:|---:|---:|
+| API 応答（JSON） | 19,179 | 581 | 97.0% |
+| ビルドログ | 24,927 | 5,013 | 79.9% |
+| ファイル一覧 | 12,400 | 3,237 | 73.9% |
+| grep 結果 | 19,385 | 5,098 | 73.7% |
+| 日本語の議事録 | 1,988 | 1,697 | 14.6% |
+| ソースコード | 11,067 | 6,990 | 36.8% |
+| Markdown 表 | 1,381 | 191 | 86.2% |
+| **合計** | **90,327** | **22,807** | **74.8%** |
+
+繰り返しや整形済み JSON を含む合成例 7 件の結果です。実際の節約量は入力の構造、トークナイザー、原文の再取得頻度によって変わります。形式や外れ値の判定には限界があり、重要な行が省略されたり順序が変わったりします。JSON の解析、コードの実行、正確な文言の確認には原文を使ってください。
+
 ライセンス: MIT。English README: [README.md](README.md)
