@@ -25,10 +25,10 @@ Run all benchmark commands from the root of a git clone. The npm package exclude
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
 | light | 2823 -> 2378 | -15.8% | ~1844 -> ~1528 | -17.1% |
-| balanced | 2823 -> 2127 | -24.7% | ~1844 -> ~1351 | -26.7% |
-| max | 2823 -> 1971 | -30.2% | ~1844 -> ~1265 | -31.4% |
+| balanced | 2823 -> 2129 | -24.6% | ~1844 -> ~1352 | -26.7% |
+| max | 2823 -> 1973 | -30.1% | ~1844 -> ~1266 | -31.3% |
 
-An earlier tiktoken measurement (o200k) on a previous rule set gave -16.9% at balanced. That historical measurement has not been repeated for v0.5.0.
+Token counts and savings are rough estimates. No model tokenizer was run.
 
 ### Hand-written realistic prompts
 
@@ -37,8 +37,8 @@ An earlier tiktoken measurement (o200k) on a previous rule set gave -16.9% at ba
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
 | light | 6817 -> 6412 | -5.9% | ~4002 -> ~3718 | -7.1% |
-| balanced | 6817 -> 6168 | -9.5% | ~4002 -> ~3542 | -11.5% |
-| max | 6817 -> 6040 | -11.4% | ~4002 -> ~3492 | -12.7% |
+| balanced | 6817 -> 6170 | -9.5% | ~4002 -> ~3543 | -11.5% |
+| max | 6817 -> 6042 | -11.4% | ~4002 -> ~3493 | -12.7% |
 
 At `balanced`, the email thread shrank by 19.1% and the code review by 4.7%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
@@ -100,7 +100,7 @@ Both functions accept `preset` as a default for `protectWords`. Explicit `protec
 ## MCP server
 
 ```bash
-npx -y ja-token-trim-mcp
+npx -y --package=ja-token-trim ja-token-trim-mcp
 ```
 
 Tools include `compress_japanese_prompt`, `estimate_tokens`, `crush_context` and `retrieve_original`. Zero dependencies, stdio transport.
@@ -124,7 +124,7 @@ Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-tr
 
 Library and MCP results include heuristic `originalTokens` and `crushedTokens`. Set `maxChars` (CLI `--max-chars`, minimum 48) to cap each preview including markers. If the structural preview is still too long, you get a sample prioritizing diagnostic lines or a prefix. CSV and TSV support one record per line. Diff previews favor changed lines and stack previews keep the first and last frames.
 
-For cross-process CLI retrieval, use an existing private directory dedicated to this cache. Run `ja-token-trim --crush --cache-dir DIR build.log`, then `ja-token-trim retrieve ID --cache-dir DIR`. You can also set `JA_TOKEN_TRIM_CACHE_DIR`. Originals are unencrypted. The CLI evicts oldest writes above 200 entries or 50 MiB. Entries expire 24 hours after creation and are removed on the next access. Concurrent access fails while the directory is locked.
+For cross-process CLI retrieval, use an existing private directory dedicated to this cache. Run `ja-token-trim --crush --cache-dir DIR build.log`, then `ja-token-trim retrieve ID --cache-dir DIR`. You can also set `JA_TOKEN_TRIM_CACHE_DIR`. The cache stores full originals in plaintext, including any credentials or personal data. Avoid shared or synced directories. Setting the environment variable enables disk storage for every CLI `--crush` run that inherits it. The CLI evicts oldest writes above 200 entries or 50 MiB. Entries expire 24 hours after creation and are removed on the next access. Expired files can remain indefinitely without another access. Run `ja-token-trim --clear-cache --cache-dir DIR` to delete all cache entries in that directory. Concurrent access fails while locked. After a crash, wait a minute before retrying.
 
 ### Synthetic agent traces
 
@@ -133,20 +133,20 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 | Synthetic input | Original | Preview | Reduction |
 |---|---:|---:|---:|
 | API JSON | 19,179 | 674 | 96.5% |
-| Build log | 24,927 | 1,230 | 95.1% |
+| Build log | 24,927 | 1,420 | 94.3% |
 | File listing | 12,400 | 2,353 | 81.0% |
-| Grep results | 19,385 | 3,700 | 80.9% |
-| Japanese meeting notes | 1,988 | 1,697 | 14.6% |
-| Source code | 11,067 | 6,990 | 36.8% |
+| Grep results | 19,385 | 6,756 | 65.1% |
+| Japanese meeting notes | 1,988 | 1,022 | 48.6% |
+| Source code | 11,067 | 3,600 | 67.5% |
 | Markdown table | 1,381 | 191 | 86.2% |
 | CSV | 2,304 | 266 | 88.5% |
 | TSV | 2,304 | 266 | 88.5% |
 | Diff | 927 | 231 | 75.1% |
-| Stack | 1,083 | 230 | 78.8% |
-| Mixed (log) | 1,289 | 385 | 70.1% |
-| **Total** | **98,234** | **18,213** | **81.5%** |
+| Stack | 1,083 | 719 | 33.6% |
+| Mixed (log) | 1,289 | 505 | 60.8% |
+| **Total** | **98,234** | **18,003** | **81.7%** |
 
-On the original seven samples, reduction rose from 74.8% to 81.4%. The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
+The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 

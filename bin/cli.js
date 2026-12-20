@@ -11,7 +11,7 @@ const { compress, compressWithDiff, estimateTokens } = require("../src/compress.
 
 const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
-let crushing = false, level = "balanced", stats = false, audit = false, json = false;
+let clearing = false, crushing = false, level = "balanced", stats = false, audit = false, json = false;
 let check = false, diff = false, threshold, preset;
 const files = [];
 const diskCache = require("./cache");
@@ -35,6 +35,7 @@ for (let i = 0; i < args.length; i++) {
       process.exit(2);
     }
   }
+  else if (a === "--clear-cache") clearing = true;
   else if (a === "--cache-dir") {
     cacheDir = args[++i];
     if (!cacheDir || cacheDir.startsWith("-")) {
@@ -64,7 +65,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
     process.exit(0);
   } else if (a.startsWith("-")) {
     console.error(`Unknown option: ${a} (use -- before filenames beginning with -)`);
@@ -119,6 +120,14 @@ function readInput(file) {
 }
 
 try {
+  if (clearing) {
+    if (!cacheDir || files.length || retrieving || crushing || check || diff || audit ||
+        stats || json || preset || maxChars !== undefined || threshold !== undefined ||
+        args.some(arg => arg.startsWith("--level")))
+      throw new Error("Usage: ja-token-trim --clear-cache --cache-dir DIR");
+    diskCache.clear(cacheDir);
+    return;
+  }
   if (preset && (retrieving || crushing)) {
     console.error("--preset requires prompt compression");
     process.exitCode = 2;

@@ -6,6 +6,7 @@ const { once } = require("node:events");
 const { compress, estimateTokens } = require("../src/compress.js");
 
 const { crush, retrieve } = require("../src/crush");
+const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const TOOLS = [
   {
     name: "crush_context",
@@ -107,7 +108,7 @@ function handle(line) {
   }
   if (method === "initialize") {
     send({ jsonrpc: "2.0", id, result: {
-      protocolVersion: (params && params.protocolVersion) || "2025-06-18",
+      protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
       capabilities: { tools: {} },
       serverInfo: { name: "ja-token-trim", version: require("../package.json").version },
     }});

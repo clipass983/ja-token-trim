@@ -199,6 +199,10 @@ cases.scopeAndDirection = [
   "12月31日17時までに3.5kg以上",
   "昨年ほど高くないが昨日より高い",
   "先生が読んでくださる",
+  "資料を見させていただきます",
+  "先に食べさせていただきました",
+  "日程を決めさせていただきます",
+  "    「引用開始\nご確認ください。\n引用終了」",
 ].map(fragment => ["お手数ですが、" + fragment + "。", [fragment]]);
 let count = 0, passed = 0;
 for (const [group, rows] of Object.entries(cases)) {

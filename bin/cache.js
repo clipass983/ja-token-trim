@@ -5,14 +5,48 @@ const { createHash } = require("node:crypto");
 const limit = 50 * 1024 * 1024;
 const ttl = 86400000;
 
+// A nonempty lock cannot be removed by another recovery attempt.
+// Allow a grace period for empty legacy locks and interrupted setup.
+function acquire(lock) {
+  const owner = path.join(lock, String(process.pid));
+  try {
+    fs.mkdirSync(lock, {mode:0o700});
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const stat = fs.lstatSync(lock);
+    if (!stat.isDirectory() || Date.now() - stat.mtimeMs < 60000) throw error;
+    const names = fs.readdirSync(lock);
+    if (names.length) {
+      if (names.length !== 1 || !/^[1-9]\d{0,9}$/.test(names[0])) throw error;
+      try {
+        process.kill(Number(names[0]), 0);
+        throw error;
+      } catch (probe) {
+        if (probe.code !== "ESRCH") throw probe;
+      }
+      fs.unlinkSync(path.join(lock, names[0]));
+    }
+    fs.rmdirSync(lock);
+    fs.mkdirSync(lock, {mode:0o700});
+  }
+  fs.writeFileSync(owner, "", {flag:"wx", mode:0o600});
+  // A competing stale-lock recovery may have replaced the empty
+  // directory between mkdir and the owner write. Only proceed alone.
+  if (fs.readdirSync(lock).length !== 1) {
+    fs.unlinkSync(owner);
+    throw new Error("Cache directory is busy");
+  }
+  return owner;
+}
+
 // Use an existing, dedicated directory. Never follow links or overwrite files.
-function diskCache(directory, id, original) {
-  if (!directory || !/^[a-f0-9]{16}$/.test(id)) throw new Error("Expected cache directory and 16-digit hex id");
+function access(directory, id, original, clear) {
+  if (!directory || (!clear && !/^[a-f0-9]{16}$/.test(id))) throw new Error("Expected cache directory and 16-digit hex id");
   const dir = path.resolve(directory);
   if (fs.realpathSync(dir) !== dir) throw new Error("Cache directory must not contain symbolic links");
   const file = path.join(dir, "jtt-" + id + ".utf16");
   const lock = path.join(dir, ".jtt-lock");
-  fs.mkdirSync(lock, {mode:0o700});
+  const owner = acquire(lock);
   try {
     const entries = [];
     let size = 0;
@@ -22,12 +56,13 @@ function diskCache(directory, id, original) {
       const target = path.join(dir,name);
       const stat = fs.lstatSync(target);
       if (!stat.isFile() || stat.nlink !== 1) throw new Error("Unsafe cache entry");
-      if (stat.mtimeMs <= cutoff) fs.unlinkSync(target);
+      if (clear || stat.mtimeMs <= cutoff) fs.unlinkSync(target);
       else {
         size += stat.size;
         entries.push({target, ...stat});
       }
     }
+    if (clear) return;
     if (entries.some(e => e.target === file)) {
       if (fs.statSync(file).size > limit) throw new Error("Oversized cache entry");
       const data = fs.readFileSync(file, {flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW});
@@ -47,7 +82,9 @@ function diskCache(directory, id, original) {
     }
     fs.writeFileSync(file, original, {encoding:"utf16le", flag:"wx", mode:0o600});
   } finally {
+    fs.unlinkSync(owner);
     fs.rmdirSync(lock);
   }
 }
-module.exports = diskCache;
+module.exports = (directory, id, original) => access(directory, id, original, false);
+module.exports.clear = directory => access(directory, undefined, undefined, true);

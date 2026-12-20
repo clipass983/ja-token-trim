@@ -6,6 +6,13 @@ import { crush, retrieve } from "ja-token-trim/crush";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json");
+const mcpBin = pkg.name + "-mcp";
+assert.equal(pkg.bin[mcpBin], "mcp/server.js");
+for (const file of ["README.md", "README.ja.md"]) {
+  const doc = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+  assert(doc.includes(`npx -y --package=${pkg.name} ${mcpBin}`), file);
+  assert(!doc.includes(`npx -y ${mcpBin}`), file);
+}
 for (const [path, named] of [
   [".", { compress, compressWithDiff, estimateTokens }],
   ["./crush", { crush, retrieve }],

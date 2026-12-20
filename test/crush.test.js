@@ -186,6 +186,19 @@ test("CLI cache round trips across processes, expires and rejects unsafe entries
     assert.equal(cli("retrieve",id).stdout,text);
     assert.notEqual(cli("retrieve","../"+id).status,0);
     const file = path.join(dir,"jtt-"+id+".utf16");
+    const lock = path.join(dir,".jtt-lock");
+    fs.mkdirSync(lock);
+    assert.notEqual(cli("retrieve",id).status,0);
+    fs.utimesSync(lock,1,1);
+    assert.equal(cli("retrieve",id).stdout,text);
+    fs.mkdirSync(lock);
+    const live = path.join(lock,String(process.pid));
+    fs.writeFileSync(live,"");
+    fs.utimesSync(lock,1,1);
+    assert.notEqual(cli("--clear-cache").status,0);
+    fs.renameSync(live,path.join(lock,"2147483647"));
+    fs.utimesSync(lock,1,1);
+    assert.equal(cli("retrieve",id).stdout,text);
     fs.writeFileSync(file,"corrupted");
     assert.notEqual(cli("retrieve",id).status,0);
     fs.utimesSync(file,1,1);
@@ -193,7 +206,13 @@ test("CLI cache round trips across processes, expires and rejects unsafe entries
     assert(!fs.existsSync(file));
     const other = path.join(dir,"unrelated");
     fs.writeFileSync(other,"keep");
+    assert.equal(cli("--crush").status,0);
+    assert.notEqual(cli("--clear-cache","--crush").status,0);
+    assert(fs.existsSync(file));
+    assert.equal(cli("--clear-cache").status,0);
+    assert(!fs.existsSync(file));
     fs.symlinkSync(other,file);
+    assert.notEqual(cli("--clear-cache").status,0);
     assert.notEqual(cli("--crush").status,0);
     assert.equal(fs.readFileSync(other,"utf8"),"keep");
   } finally {

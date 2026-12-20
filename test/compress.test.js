@@ -147,6 +147,30 @@ assert.strictEqual(compress(huge), "確認して。\n".repeat(20000));
 assert.strictEqual(compress(" ".repeat(100000) + "x"), " ".repeat(100000) + "x");
 
 const run = require("./run-script");
+for (const level of ["light", "balanced", "max"]) {
+  for (const indent of ["", "   ", "    ", "      ", "\t"]) {
+    for (const block of ['    const close = "」";', "ご確認ください。", "~~~\n」ご確認ください。\n~~~", "```\n「\n```"]) {
+      const quote = indent + "「引用開始\n" + block + "\nご確認ください。\n" + indent + "引用終了」";
+      const out = compress(quote + "\nご確認ください。", level);
+      assert(out.startsWith(quote + "\n確認して"), out);
+    }
+  }
+  for (const stem of ["見", "食べ", "決め"]) {
+    for (const ending of ["ます", "ました"]) {
+      const original = stem + "させていただき" + ending;
+      assert.strictEqual(compress(original, level), original);
+    }
+  }
+}
+assert.strictEqual(compress("確認させていただきます。報告させていただきました。", "light"),
+  "確認します。報告しました。");
+
+for (const protocolVersion of ["2024-11-05", "2025-03-26", "2025-06-18", "unknown", undefined]) {
+  const init = run("../mcp/server.js", JSON.stringify({jsonrpc:"2.0", id:1, method:"initialize", params:{protocolVersion}}));
+  assert.strictEqual(JSON.parse(init.stdout).result.protocolVersion,
+    !protocolVersion || protocolVersion === "unknown" ? "2025-06-18" : protocolVersion);
+}
+
 const cli = (input, ...args) => run("../bin/cli.js", input, ...args);
 assert.strictEqual(cli("").stdout, "");
 assert.strictEqual(cli(huge).stdout, "確認して。\n".repeat(20000));

@@ -35,6 +35,17 @@
     var ranges = [];
     var closingQuote = { "「": "」", "『": "』", "“": "”", '"': '"' };
     var quotes = [], start, searchBudget = 50000000;
+    // An indented line is protected as a unit, but Japanese quotes can
+    // cross its boundaries. Fenced blocks remain opaque.
+    function quote(token, from, to) {
+      if (quotes.length && token === quotes[quotes.length - 1]) {
+        quotes.pop();
+        if (!quotes.length) ranges.push([start, to]);
+      } else if (closingQuote[token]) {
+        if (!quotes.length) start = from;
+        quotes.push(closingQuote[token]);
+      }
+    }
     var re = new RegExp(PROTECT_RE), match;
     while ((match = re.exec(text))) {
       var token = match[0];
@@ -46,13 +57,24 @@
         while (text[slash - 1] === "\\") slash--;
         if ((match.index - slash) % 2) continue;
       }
-      if (quotes.length && token === quotes[quotes.length - 1]) {
-        quotes.pop();
-        if (!quotes.length) ranges.push([start, match.index + 1]);
-      } else if (closingQuote[token]) {
-        if (!quotes.length) start = match.index;
-        quotes.push(closingQuote[token]);
-      } else if (!quotes.length && !/^[」』”]$/.test(token)) {
+      if (/^(?: {4}|\t)/.test(token)) {
+        if (!quotes.length) ranges.push([match.index, re.lastIndex]);
+        // Ignore delimiters inside string literals in indented code.
+        var literal = "";
+        for (var mark of token.matchAll(/\\.|["'`「」『』]/g)) {
+          if (literal) {
+            if (mark[0] === literal) literal = "";
+            continue;
+          }
+          if (/^["'`]$/.test(mark[0])) {
+            literal = mark[0];
+            continue;
+          }
+          quote(mark[0], match.index, re.lastIndex);
+        }
+      } else if (closingQuote[token] || /^[」』”]$/.test(token)) {
+        quote(token, match.index, re.lastIndex);
+      } else if (!quotes.length) {
         ranges.push([match.index, re.lastIndex]);
       }
     }
@@ -170,8 +192,8 @@
     [/ことによって(?!は)|ことにより(?=、)/g, "ことで"],
     [/まず最初に|最初にまず/g, "まず"],
     [/あらかじめ事前に|事前にあらかじめ/g, "事前に"],
-    [/させていただきます/g, "します"],
-    [/させていただきました/g, "しました"],
+    // Only known サ変 nouns take します here (見させて → 見します is invalid).
+    [new RegExp("(" + ACTION + "|質問|調査|作成)させていただき(ます|ました)", "g"), "$1し$2"],
     [/([てで])おります/g, "$1います"],
     [/でございます/g, "です"],
     [/いたします/g, "します"],

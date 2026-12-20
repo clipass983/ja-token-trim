@@ -4,6 +4,9 @@
     "ja-token-trim-mcp": "mcp/server.js"
   },
   "description": "Deterministic Japanese prompt compression for LLMs. No API, no model, no network. Strips keigo, filler and redundancy while protecting code, URLs and quotes.",
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
   "engines": {
     "node": ">=18"
   },
