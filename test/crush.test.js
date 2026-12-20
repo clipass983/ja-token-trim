@@ -222,3 +222,78 @@ test("disk limits evict old entries and ignore unrelated files", () => {
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
+
+test("multi-file patches count header-like edits, preserve fences and diagnostics", () => {
+  const input = "preamble\n".repeat(90) + "--- a/a\n+++ b/a\n@@ -1,31 +1,31 @@\n" +
+    " boilerplate\n".repeat(30) + "--- literal\n+++ literal\n@@ -50 +50,2 @@\n-old\n+new\n+extra\n" +
+    "--- a/b\n+++ b/b\n@@ -1,32 +1,32 @@\n" + " unchanged\n".repeat(15) +
+    " not ok 3\n \u0060\u0060\u0060\n" + " unchanged\n".repeat(15);
+  check(input,"diff","+++ b/a\nchanges +3 -2","--- literal\n+++ literal","@@ -50 +50,2 @@",
+    "-old\n+new\n+extra","+++ b/b\nchanges +0 -0"," not ok 3");
+  const only = "--- a\n+++ b\n@@ -1,30 +1,30 @@\n" + " unchanged\n".repeat(30);
+  check(only,"diff","changes +0 -0","30 lines omitted");
+  const tiny = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b";
+  assert.equal(crush(tiny).text,tiny);
+});
+
+test("log templates keep endpoints, distinct failure codes, test and exit lines", () => {
+  const lines = Array.from({length:100},(_,i) =>
+    "INFO task="+i+" uuid=abcd1234-1234-1234-1234-"+String(i).padStart(12,"0")+" took "+i+".5ms");
+  const failures = ["ERROR request 400","ERROR request 401","INFO status=503","INFO status=504",
+    "INFO code 72","INFO code 73","✗ checks 8","not ok 9","Process exited with code 2","exit_status=17","exit(9)","return_code: 5"];
+  lines.splice(40,0,...failures);
+  const out = check(lines.join("\n")+"\n","log",lines[0],lines.at(-1),...failures);
+  assert(out.startsWith(lines[0]+"\n") && out.endsWith(lines.at(-1)+"\n"));
+  assert(!out.includes(lines[20]));
+});
+
+test("JSON distributions distinguish nulls, nested arrays, and diagnostics", () => {
+  const data = Array.from({length:50},(_,i) => ({
+    id:i, status:i%2 ? "ready" : "pending", flag:i%2 ? null : true,
+    items:[null,[1,2]], error:i===23 ? "broken" : null
+  }));
+  const out = check(JSON.stringify(data),"json",'"status" "pending"=25 "ready"=25',
+    '"flag" true=25 null=25','"id":23','"error":"broken"','"items":[null,[1,2]]');
+  assert(!out.includes('"items" ['));
+  const nested = "[".repeat(55)+'{"error":"bad"}'+"]".repeat(55);
+  assert(crush(nested).text.includes('"error":"bad"'));
+  const escaped = JSON.stringify(data).replace('"broken"', '"\\u0062roken"');
+  check(escaped,"json","\\u0062roken");
+});
+
+test("long output keeps ends and failures, binary and tiny data pass through", () => {
+  const lines = Array.from({length:140},(_,i) => "step "+i+" complete");
+  check(lines.join("\n"),"prose","116 lines omitted",lines[0],lines.at(-1));
+  lines.splice(70,0,"exit code: 9","FAIL suite","ERROR middle");
+  check(lines.join("\n"),"prose","exit code: 9","FAIL suite","ERROR middle");
+  for (const input of ["", "x", lines.join("\0\n")]) {
+    assert.equal(crush(input).text,input);
+  }
+  for (const kind of ["files","grep"]) {
+    const rows = lines.map((_,i) => kind==="files" ? "dir/item"+i+".js" : "a.js:"+i+":foo");
+    rows[42] += "FAIL";
+    check(rows.join("\n"),kind,rows[0],rows[1],rows[42],rows.at(-1));
+  }
+});
+
+test("budget counts original lines and flags diagnostics that cannot fit", () => {
+  const input = "head\n"+"INFO worker 1\n".repeat(120)+"tail";
+  const result = crush(input,{maxChars:60});
+  assert.equal(result.text,"head\n[... 120 lines omitted, id="+result.id+"]\ntail");
+  for (const maxChars of [48,60,90]) {
+    const text = input+"\nERROR "+"😀".repeat(100)+"\nexit code 8";
+    const out = crush(text,{maxChars});
+    assert(out.text.length <= maxChars);
+    assert(out.text.includes("diagnostics omitted, id="+out.id+"]"));
+    assert(!/[\uD800-\uDFFF]/u.test(out.text));
+    assert.equal(retrieve(out.id),text);
+  }
+});
+
+test("nested error payloads and tight-budget failures take priority", () => {
+  const payload = JSON.stringify({details:"x".repeat(300),codes:Array.from({length:20},(_,i)=>i)});
+  check('{"error":'+payload+',"data":['+"1,".repeat(100)+'1]}',"json",payload);
+  const log = "WARN low\n".repeat(30)+"ERROR high\nINFO end";
+  assert(crush(log,{maxChars:60}).text.includes("ERROR high"));
+  assert(crush("INFO start\n".repeat(30)+"ERROR 1",{maxChars:48}).text.includes("ERROR 1"));
+});

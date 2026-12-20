@@ -41,7 +41,7 @@ function retrieve(id, range) {
   return lines.slice(range.start - 1, range.end).join("\n").replace(/\r$/, "");
 }
 
-const issue = /error|warn|fatal|fail|exception|panic|critical|エラー|警告|失敗|異常|障害/i;
+const issue = /error|warn|fatal|fail|exception|panic|critical|\bnot ok\b|\b(?:err|enoent|eacces|econnrefused|timeout|aborted|killed)\b|[✗✖×❌]|\b(?:exit(?:ed)?(?:\s+with)?(?:[\s_-]*(?:code|status))?|return[_ -]?code)["'\s:=_(-]*[1-9]\d*|\b(?:http(?:\/[\d.]+)?|status(?:[_-]?code)?|code)["'\s:=_-]+[45]\d\d\b|エラー|警告|失敗|異常|障害/i;
 const stamp = /^\[?(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?\]?\s*/;
 const severity = /^\s*\[?(?:trace|debug|info|warn(?:ing)?|error|fatal|critical|エラー|警告|情報)(?:\]|\s|:|：)/i;
 const grep = /^(.+?):\d+[:-]/;
@@ -82,14 +82,54 @@ function delimited(lines, kind, mark) {
   return [lines[0], ...sampleRows(rows,data,mark), ...(lines.at(-1) === "" ? [""] : [])].join("\n");
 }
 
+const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 function patch(lines, mark) {
-  const context = new Set();
-  lines.forEach((line,i) => {
-    if (!line.startsWith(" ") || issue.test(line)) {
-      for (let j=i-2; j<=i+2; j++) context.add(j);
+  const headers = new Map();
+  const keep = new Set();
+  let file, inHunk = false, oldLeft = 0, newLeft = 0;
+  for (let i=0; i<lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("diff --git ")) {
+      file = undefined;
+      inHunk = false;
     }
+    // A removed/added pair can itself start with --- and +++.
+    if ((!inHunk || (oldLeft <= 0 && newLeft <= 0)) && line.startsWith("--- ") && lines[i+1]?.startsWith("+++ ") && hunk.test(lines[i+2])) {
+      file = {added:0, removed:0};
+      headers.set(i+1,file);
+      inHunk = false;
+    }
+    const match = hunk.exec(line);
+    if (match) {
+      inHunk = true;
+      oldLeft = Number(match[1] ?? 1);
+      newLeft = Number(match[2] ?? 1);
+    } else if (inHunk) {
+      if (/^[ -]/.test(line)) oldLeft--;
+      if (/^[ +]/.test(line)) newLeft--;
+    }
+    if (!inHunk || !line.startsWith(" ") || issue.test(line)) keep.add(i);
+    if (inHunk && /^[+-]/.test(line)) {
+      keep.add(i-1);
+      keep.add(i+1);
+      if (file) file[line[0] === "+" ? "added" : "removed"]++;
+    }
+  }
+  const annotated = lines.map((line,i) => {
+    const counts = headers.get(i);
+    return counts ? line + "\nchanges +" + counts.added + " -" + counts.removed : line;
   });
-  return select(lines, i => context.has(i) || !i || i === lines.length-1, mark).join("\n");
+  // Keep short runs where an omission marker would cost more.
+  let omitted = false;
+  for (let i=0; i<lines.length;) {
+    if (keep.has(i)) { i++; continue; }
+    const start = i;
+    let size = 0;
+    while (i<lines.length && !keep.has(i)) size += lines[i++].length + 1;
+    if (size > mark((i-start)+" lines omitted").length + 1) omitted = true;
+    else for (let j=start; j<i; j++) keep.add(j);
+  }
+  return omitted ? select(annotated,i => keep.has(i),mark).join("\n") : lines.join("\n");
 }
 
 function stack(lines, mark) {
@@ -110,15 +150,15 @@ function detect(text, lines) {
   if (/^\s*[\[{]/.test(text)) {
     try { JSON.parse(text); return "json"; } catch { /* fall through */ }
   }
-  if (lines.some(s => s.length > 65535) || fence.test(text) || text.includes("\0")) return "prose";
+  if (text.includes("\0")) return "prose";
   const sample = [];
   for (const line of lines) {
     if (line.trim()) sample.push(line.replace(color,"").trimEnd());
     if (sample.length === 80) break;
   }
   const majority = re => sample.length && sample.filter(s => re.test(s)).length > sample.length / 2;
-  if (sample.some(s => /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(s)) &&
-      sample.some((s,i) => s.startsWith("--- ") && sample[i+1]?.startsWith("+++ "))) return "diff";
+  if (lines.some((s,i) => s.startsWith("--- ") && lines[i+1]?.startsWith("+++ ") && hunk.test(lines[i+2]))) return "diff";
+  if (lines.some(s => s.length > 65535) || fence.test(text)) return "prose";
   if (majority(stamp) || (majority(severity) && sample.some(s => /^\s*\[?(?:[A-Z]{4,}|エラー|警告|情報)/.test(s)))) return "log";
   if (sample.filter(s => frame.test(s) || pythonFrame.test(s)).length >= 2 &&
       sample.some(s => issue.test(s) || /^Traceback /.test(s))) return "stack";
@@ -156,7 +196,7 @@ function select(rows, keep, mark, unit = "lines") {
 }
 
 // Retain rare values in otherwise repetitive columns and Tukey outliers.
-function sampleRows(rows, fields, mark) {
+function sampleRows(rows, fields, mark, summary) {
   const keep = new Set([0, 1, rows.length - 1]);
   // Dense delimited rows can be scanned directly, one column at a time.
   const dense = Array.isArray(fields[0]) && fields.every(row => row.length === fields[0].length);
@@ -179,6 +219,12 @@ function sampleRows(rows, fields, mark) {
       counts.set(v, (counts.get(v) || 0) + 1);
       if (typeof v === "number" || (typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v))) numbers.push(+v);
     }
+    if (summary && counts.size <= 6 && [...counts.keys()].every(v =>
+        v === null || typeof v === "boolean" || Number.isSafeInteger(v) ||
+        (typeof v === "string" && v.length <= 48))) {
+      summary.push(JSON.stringify(key) + " " + [...counts].map(([v,n]) =>
+        JSON.stringify(v) + "=" + n).join(" "));
+    }
     numbers.sort((a,b) => a-b);
     const q1 = numbers[Math.floor(numbers.length / 4)];
     const q3 = numbers[Math.floor(numbers.length * 0.75)];
@@ -191,7 +237,7 @@ function sampleRows(rows, fields, mark) {
           (numbers.length >= 4 && typeof v !== "object" && (+v < q1-fence || +v > q3+fence))) keep.add(i);
     }
   }
-  return select(rows, i => keep.has(i) || issue.test(rows[i].replace(
+  return select(rows, i => keep.has(i) || /\\u[\da-f]{4}/i.test(rows[i]) || issue.test(rows[i].replace(
     /"(?:errors?|warnings?)":(?:null|false|0|""|\[\])(?=[,}])/gi, "")), mark, "rows");
 }
 
@@ -204,20 +250,23 @@ function jsonSummary(text, mark) {
     const token = tokens[pos++];
     if (token !== "[" && token !== "{") {
       if (token.startsWith('"') && token.length > 240 && !issue.test(JSON.parse(token)) &&
-          !/id$|path|url|file|error|warn/i.test(key) && !/[/\\]/.test(JSON.parse(token))) {
+          !/id$|path|url|file|error|warn|status|failure|exception/i.test(key) && !/[/\\]/.test(JSON.parse(token))) {
         const prefix = token.slice(0, 121).replace(/(?:\\(?:u[0-9a-f]{0,3})?|[\uD800-\uDBFF])$/i, "");
         return prefix + mark("string shortened") + '"';
       }
       return token;
     }
     const array = token === "[", end = array ? "]" : "}";
-    if (depth >= 40) {
+    if (depth >= 40 || /error|failure|exception|status/i.test(key)) {
+      const start = pos-1;
       let nesting = 1;
       while (nesting) {
         const t = tokens[pos++];
         if (t === "[" || t === "{") nesting++;
         if (t === "]" || t === "}") nesting--;
       }
+      const raw = tokens.slice(start,pos).join("");
+      if (depth < 40 || issue.test(raw) || /"status"|\\u/i.test(raw)) return raw;
       return mark("deep subtree omitted");
     }
     let parts = [];
@@ -238,8 +287,9 @@ function jsonSummary(text, mark) {
     let schema = "";
     if (array && parts.length > 6) {
       const objects = records.length && records.every(r => r && typeof r === "object" && !Array.isArray(r));
-      if (objects) schema = "schema " + JSON.stringify([...new Set(records.flatMap(Object.keys))]) + "\n";
-      parts = sampleRows(parts, objects ? records : records.map(value => ({value})), mark);
+      const summary = objects ? ["schema " + JSON.stringify([...new Set(records.flatMap(Object.keys))])] : undefined;
+      parts = sampleRows(parts, objects ? records : records.map(value => ({value})), mark, summary);
+      if (summary) schema = summary.join("\n") + "\n";
     }
     return schema + token + parts.join(",") + end;
   }
@@ -252,13 +302,22 @@ function logs(lines, mark) {
   lines.forEach((s,i) => {
     if (issue.test(s)) for (let j=i-1; j<=i+1; j++) context.add(j);
   });
+  const last = lines.length - (lines.at(-1) === "" ? 2 : 1);
+  // Identical runs can use the same verbatim exemplar for both ends.
+  if (lines.some((line,i) => i < last && line !== lines[last])) context.add(last);
+  if (frame.test(lines[0])) context.add(0);
   const output = [], seen = new Map(), counters = new Map();
   for (let i=0; i<lines.length; i++) {
     const line = lines[i];
     if (context.has(i)) { output.push({line}); continue; }
     const msg = clean[i];
-    const counter = msg.length < 1024 && /^\s*\[?(?:INFO|DEBUG|TRACE)\b/.test(msg) && /\d+$/.exec(msg.trimEnd());
-    const key = counter && Number.isSafeInteger(Number(counter[0])) ? msg.slice(0,counter.index) : msg;
+    const numericCode = /\b(?:status|code|exit|http)\b/i.test(msg);
+    const counter = msg.length < 1024 && !numericCode && /^\s*\[?(?:INFO|DEBUG|TRACE)\b/.test(msg) && /\d+$/.exec(msg.trimEnd());
+    const base = counter && Number.isSafeInteger(Number(counter[0])) ? msg.slice(0,counter.index) : msg;
+    const key = (stamp.test(line) || severity.test(msg)) && !numericCode
+      ? base.replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi,"<uuid>")
+        .replace(/\b[\da-f]{12,}\b/gi,"<id>").replace(/\d+(?:\.\d+)?/g,"#")
+      : base;
     if (/^\s*at\s+/.test(key)) {
       const start = i;
       while (i+1 < lines.length && !context.has(i+1) && /^\s*at\s+/.test(lines[i+1].replace(stamp,""))) i++;
@@ -284,7 +343,7 @@ function logs(lines, mark) {
       output.push(entry);
     }
   }
-  return output.map(({line,count,min,max}) => count > 1 ? line + " " +
+  return output.map(({line,count,min,max}) => count > 1 ? line + "\n" +
     mark((count-1) + " repeats omitted" + (min < max ? ", range " + min + ".." + max : "")) : line).join("\n");
 }
 
@@ -297,7 +356,7 @@ function grouped(lines, kind, mark) {
   }
   return [mark("grouped by " + (kind === "grep" ? "file" : "directory")),
     ...Array.from(groups.values(), group => select(group,
-      i => i < 4 || i === group.length-1 || issue.test(group[i]), mark).join("\n"))].join("\n");
+      i => i < (group.length >= 16 ? 2 : 4) || i === group.length-1 || issue.test(group[i]), mark).join("\n"))].join("\n");
 }
 
 function tables(lines, mark) {
@@ -328,6 +387,10 @@ function code(lines, mark) {
 
 function prose(text, level, mark) {
   if (fence.test(text) || text.includes("\0") || text.split("\n").some(line => line.length > 65535)) return text;
+  const lines = text.split("\n");
+  if (lines.length >= 100) {
+    return select(lines,i => i < 12 || i >= lines.length-12 || issue.test(lines[i]),mark).join("\n");
+  }
   const seen = new Set();
   let changed = false;
   const parts = text.split(/((?:\r?\n){2,})/);
@@ -355,33 +418,49 @@ function prose(text, level, mark) {
   return changed ? mark("prose shortened") + "\n" + result : result;
 }
 
+// Budget from the original so that line counts and diagnostics survive even
+// when the structured preview already contains omission markers.
 function fit(text, max, mark) {
-  if (text.length <= max) return text;
-  const omitted = mark("budget omitted");
-  const room = max - omitted.length;
   const lines = text.split("\n");
-  const selected = new Set();
-  let remaining = room;
-  // Reserve room for diagnostic lines before filling with surrounding context.
-  function take(i) {
-    const line = lines[i];
-    if (!line || selected.has(i) || line.includes("[... ") || line.length >= remaining) return;
-    selected.add(i);
-    remaining -= line.length+1;
+  if (lines.at(-1) === "") lines.pop();
+  const diagnostics = lines.filter(line => issue.test(line));
+  const short = mark("omitted");
+  if (diagnostics.length && diagnostics.reduce((n,line) => n+line.length+1,short.length) <= max) {
+    return [...diagnostics,short].join("\n");
   }
-  lines.forEach((line,i) => { if (issue.test(line)) take(i); });
-  if (selected.size) {
-    for (const i of [...selected]) {
-      take(i-1);
-      take(i+1);
-    }
-    lines.forEach((_,i) => take(i));
-    return [omitted,...lines.filter((_,i) => selected.has(i))].join("\n");
+  const marker = mark("diagnostics omitted");
+  const selected = [];
+  let room = max - marker.length;
+  // Prefer failures over warnings when only some diagnostics fit.
+  const warning = /warn|警告/i;
+  diagnostics.sort((a,b) => Number(warning.test(a)) - Number(warning.test(b)));
+  for (const line of diagnostics) {
+    if (line.length + 1 > room) continue;
+    selected.push(line);
+    room -= line.length + 1;
   }
-  // Avoid splitting existing markers or surrogate pairs.
-  const content = text.replace(/^\[\.\.\. [^\n]*?, id=[a-f0-9]{16}\]\n/, "");
-  const prefix = content.split("[... ",1)[0].slice(0,room).replace(/[\uD800-\uDBFF]$/, "");
-  return prefix + omitted;
+  if (diagnostics.length) {
+    if (selected.length) return [...selected,marker].join("\n");
+    const line = diagnostics[0];
+    const start = Math.max(0,line.search(issue));
+    return line.slice(start,start + max-marker.length).replace(/[\uD800-\uDBFF]$/, "") + marker;
+  }
+  let head = 0, tail = lines.length;
+  room = max - mark(lines.length + " lines omitted").length;
+  while (head < tail) {
+    const front = head <= lines.length-tail;
+    const cost = lines[front ? head : tail-1].length + 1;
+    if (cost > room) break;
+    room -= cost;
+    if (front) head++;
+    else tail--;
+  }
+  if (head || tail < lines.length) {
+    return [...lines.slice(0,head),mark((tail-head)+" lines omitted"),...lines.slice(tail)].join("\n");
+  }
+  const n = Math.floor((max-short.length)/2);
+  return text.slice(0,n).replace(/[\uD800-\uDBFF]$/, "") + short +
+    text.slice(-n).replace(/^[\uDC00-\uDFFF]/, "");
 }
 
 const kinds = ["csv","tsv","diff","stack","json","log","grep","files","code","table","prose"];
@@ -413,7 +492,7 @@ function crush(text, {kind, maxChars, level = "balanced"} = {}) {
     case "prose": out = prose(text, level, mark); break;
   }
   if (out.length >= text.length) out = text;
-  if (maxChars !== undefined) out = fit(out,maxChars,mark);
+  if (maxChars !== undefined && out.length > maxChars) out = fit(text,maxChars,mark);
   const originalTokens = estimateTokens(text);
   const crushedTokens = out === text ? originalTokens : estimateTokens(out);
   return {text: out, id, originalTokens, crushedTokens, originalChars: text.length, crushedChars: out.length, kind, truncated: out !== text};

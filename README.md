@@ -110,7 +110,7 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 | Diff | 927 | 343 | 63.0% |
 | Stack | 1,083 | 230 | 78.8% |
 | Mixed (log) | 1,289 | 385 | 70.1% |
-| **Total** | **98,234** | **20,463** | **79.2%** |
+| **Total** | **98,234** | **18,213** | **81.5%** |
 
 On the original seven samples, reduction rose from 74.8% to 79.0%. The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
