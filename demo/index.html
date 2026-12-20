@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ja-token-trim デモ — 日本語プロンプト圧縮</title>
+<meta name="description" content="Compress Japanese prompts without dropping what matters. Runs entirely in your browser.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FCEFDD;color:#344036;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:28px 18px 48px}
+h1{font-size:30px;margin:0 0 4px}
+.sub{color:#606860;font-size:14px;margin:0 0 6px;line-height:1.7}
+a{color:#5d7a5d}
+label{font-size:12px;color:#606860;display:block;margin:16px 0 5px}
+textarea{width:100%;min-height:110px;padding:12px;border:1px solid #d8c9ae;border-radius:12px;background:#fffdf7;color:#344036;font:inherit;font-size:15px;line-height:1.7;resize:vertical}
+.seg{display:flex;gap:6px;margin:12px 0}
+.seg button{flex:1;padding:9px;border-radius:999px;border:1px solid #d8c9ae;background:#fffdf7;color:#344036;font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:#698569;color:#fff;border-color:#698569}
+.out{padding:14px;border:1px solid #d8c9ae;border-radius:12px;background:#fff8ec;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word;min-height:60px}
+.stats{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 2px;font-size:14px}
+.stats b{color:#5d7a5d}
+.diff{padding:14px;border:1px dashed #d8c9ae;border-radius:12px;background:#fffdf7;font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.del{color:#c0392b;text-decoration:line-through;opacity:.75}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.copy{padding:9px 18px;border-radius:999px;border:1px solid #698569;background:transparent;color:#5d7a5d;font:inherit;font-size:14px;cursor:pointer}
+.note{font-size:12px;color:#606860;line-height:1.7}
+footer{margin-top:32px;font-size:13px;color:#606860}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>ja-token-trim</h1>
+<p class="sub">日本語プロンプトを、意味を壊さずに短くする。ブラウザ内だけで処理します（送信なし）。</p>
+<label for="in">入力（自分の文に書き換え可）</label>
+<textarea id="in"></textarea>
+<div class="seg" id="seg">
+<button data-l="light">light</button><button data-l="balanced">balanced</button><button data-l="max">max</button>
+</div>
+<label>圧縮結果</label>
+<div class="out" id="out"></div>
+<div class="stats" id="stats"></div>
+<label>消えた部分（赤字）</label>
+<div class="diff" id="diff"></div>
+<div class="row"><span class="note">数値・禁止・否定・「引用」・コード・URLは保持されます</span><button class="copy" id="copy">結果をコピー</button></div>
+<footer><a href="https://github.com/clipass983/ja-token-trim">GitHub: clipass983/ja-token-trim</a>（ライブラリ＋CLI＋MCPサーバー）</footer>
+</div>
+<script src="compress.js"></script>
+<script>
+"use strict";
+var SAMPLE = "お世話になっております。来週の月曜日までに、見積書の金額が税込で110,000円を超えないように調整していただけますでしょうか。なお、納期は絶対に変更しないでください。ご確認のほど、よろしくお願いいたします。";
+var level = "balanced";
+var inp = document.getElementById("in");
+inp.value = SAMPLE;
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function diffHtml(a,b){
+  if(a.length>1500||b.length>1500) return esc(a);
+  var n=a.length,m=b.length,dp=[],i,j;
+  for(i=0;i<=n;i++) dp.push(new Array(m+1).fill(0));
+  for(i=n-1;i>=0;i--) for(j=m-1;j>=0;j--) dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  var out="",x=0,y=0;
+  while(x<n&&y<m){
+    if(a[x]===b[y]){out+=esc(a[x]);x++;y++;}
+    else if(dp[x+1][y]>=dp[x][y+1]){out+='<s class="del">'+esc(a[x])+"</s>";x++;}
+    else y++;
+  }
+  while(x<n){out+='<s class="del">'+esc(a[x])+"</s>";x++;}
+  return out;
+}
+function render(){
+  document.querySelectorAll("#seg button").forEach(function(b){b.classList.toggle("on",b.dataset.l===level);});
+  var text = inp.value;
+  var out = window.JaTokenTrim.compress(text, level);
+  document.getElementById("out").textContent = out;
+  var a=text.length, b=out.length;
+  var ta=window.JaTokenTrim.estimateTokens(text), tb=window.JaTokenTrim.estimateTokens(out);
+  var pc=a?Math.round((1-b/a)*1000)/10:0, pt=ta?Math.round((1-tb/ta)*1000)/10:0;
+  document.getElementById("stats").innerHTML =
+    "<span>文字 <b>"+a+" → "+b+"</b>（-"+pc+"%）</span>" +
+    "<span>推定トークン <b>"+ta+" → "+tb+"</b>（-"+pt+"%）</span>";
+  document.getElementById("diff").innerHTML = diffHtml(text,out);
+}
+inp.addEventListener("input", render);
+document.querySelectorAll("#seg button").forEach(function(b){
+  b.addEventListener("click", function(){ level=b.dataset.l; render(); });
+});
+document.getElementById("copy").addEventListener("click", function(){
+  var btn=this, t=document.getElementById("out").textContent;
+  function done(){ btn.textContent="コピーした"; setTimeout(function(){btn.textContent="結果をコピー";},1500); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done, function(){});
+  }
+});
+render();
+</script>
+</body>
+</html>
