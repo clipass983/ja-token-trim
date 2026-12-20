@@ -390,13 +390,13 @@
       throw new RangeError("Unknown preset (email|chat)");
     if (/[\0\uFFFD\uE000-\uE003]/.test(text)) return text;
     var protectedSpans = [];
-    var words = options.protectWords || (options.preset === "email" ? email : options.preset === "chat" ? chat : []);
-    var dict = options.customDict || [];
+    var words = options.protectWords !== undefined ? options.protectWords : (options.preset === "email" ? email : options.preset === "chat" ? chat : []);
+    var dict = options.customDict === undefined ? [] : options.customDict;
     if (!text || !Array.isArray(words) || !Array.isArray(dict) ||
         text.length * (words.length + dict.length) > 50000000 ||
         words.includes(undefined) || dict.includes(undefined) ||
         !words.every(w => typeof w === "string") ||
-        !dict.every(p => Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string")) return text;
+        !dict.every(p => Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string")) return text;
     var masked = mask(text, words, protectedSpans);
     if (masked === null) return text;
     var work = applyRules(masked, LIGHT);

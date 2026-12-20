@@ -26,3 +26,4 @@ const original = "one\ntwo";
 const { id } = crush(original);
 assert.equal(require("ja-token-trim/crush").retrieve(id, { start: 2, end: 2 }), "two");
 console.log("Package exports, shared cache and declaration names passed");
+await import("./adversarial.mjs");

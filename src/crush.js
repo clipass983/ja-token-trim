@@ -165,7 +165,13 @@ function detect(text, lines) {
     if (sample.length === 80) break;
   }
   const majority = re => sample.length && sample.filter(s => re.test(s)).length > sample.length / 2;
-  if (lines.some(s => /^Binary files .+ and .+ differ\r?$/.test(s) || /^GIT binary patch\r?$/.test(s))) return "diff";
+  // Check the suffix once, even when a filename contains thousands of " and "s.
+  if (lines.some(s => {
+    if (/^GIT binary patch\r?$/.test(s)) return true;
+    if (!/^Binary files .+ differ\r?$/.test(s)) return false;
+    const split = s.indexOf(" and ", "Binary files ".length + 1);
+    return split >= 0 && split + 5 < s.lastIndexOf(" differ");
+  })) return "diff";
   if (lines.some((s,i) => s.startsWith("--- ") && lines[i+1]?.startsWith("+++ ") && hunk.test(lines[i+2]))) return "diff";
   if (lines.some(s => s.length > 65535) || fence.test(text)) return "prose";
   if (majority(stamp) || (majority(severity) && sample.some(s => /^\s*\[?(?:[A-Z]{4,}|エラー|警告|情報)/.test(s)))) return "log";

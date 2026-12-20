@@ -35,8 +35,20 @@ for (let i = 0; i < args.length; i++) {
       process.exit(2);
     }
   }
-  else if (a === "--cache-dir") cacheDir = args[++i] || "";
-  else if (a === "--max-chars") maxChars = Number(args[++i]);
+  else if (a === "--cache-dir") {
+    cacheDir = args[++i];
+    if (!cacheDir || cacheDir.startsWith("-")) {
+      console.error("Expected a cache directory");
+      process.exit(2);
+    }
+  }
+  else if (a === "--max-chars") {
+    maxChars = Number(args[++i]);
+    if (!Number.isSafeInteger(maxChars) || maxChars < 48) {
+      console.error("--max-chars requires an integer >= 48");
+      process.exit(2);
+    }
+  }
   else if (a === "--crush") crushing = true;
   else if (a === "--stats") stats = true;
   else if (a === "--check") check = audit = true;
@@ -54,6 +66,9 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--help" || a === "-h") {
     console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR");
     process.exit(0);
+  } else if (a.startsWith("-")) {
+    console.error(`Unknown option: ${a} (use -- before filenames beginning with -)`);
+    process.exit(2);
   } else files.push(a);
 }
 function report(name, text) {
@@ -113,7 +128,6 @@ try {
     throw new Error("--threshold requires --check and a percentage from 0 to 100");
   if ((check || diff) && (crushing || retrieving) || diff && (json || audit || stats))
     throw new Error("--check and --diff require prompt compression, and --diff is standalone");
-  if (cacheDir === "") throw new Error("Expected a cache directory");
   if (retrieving) {
     if (files.length !== 1 || !cacheDir) throw new Error("Usage: ja-token-trim retrieve ID --cache-dir DIR");
     process.stdout.write(diskCache(cacheDir,files[0]));

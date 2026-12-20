@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Bounded MCP requests to 4,194,304 UTF-16 units per line and tightened request validation. Oversized lines return -32600 and the server continues.
+- Fixed quadratic binary diff detection. Malformed protection lists and dictionary pairs preserve the input. Unknown CLI options and invalid cache or budget arguments exit 2. Use `--` before filenames beginning with a dash.
+
 - Updated the bilingual demo with email and chat presets and API-based change highlighting. Open `demo/index.html` directly from the checkout for local preview.
 
 - Protected straight and curly double quotes and full-width model suffixes. Narrowed Japanese rewrites that lost placement, conditions, request direction or grammatical particles.

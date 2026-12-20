@@ -2,7 +2,7 @@
 // Minimal MCP stdio server (no dependencies).
 
 "use strict";
-const readline = require("readline");
+const { once } = require("node:events");
 const { compress, estimateTokens } = require("../src/compress.js");
 
 const { crush, retrieve } = require("../src/crush");
@@ -56,12 +56,34 @@ const TOOLS = [
 
 function send(obj) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 
-const rl = readline.createInterface({ input: process.stdin });
-rl.on("line", line => {
-  try { handle(line); } catch {
-    send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
+// Bound buffering even when a client never terminates an oversized line.
+const maxLine = 4 * 1024 * 1024;
+async function serve() {
+  let line = "", oversized = false;
+  function finish() {
+    try {
+      if (oversized) send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request exceeds 4 Mi UTF-16 units" } });
+      else handle(line);
+    } catch {
+      send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
+    }
+    line = "";
+    oversized = false;
   }
-});
+  for await (const chunk of process.stdin.setEncoding("utf8")) {
+    const parts = chunk.split(/\r|\n/);
+    for (let i = 0; i < parts.length; i++) {
+      if (i) {
+        finish();
+        if (process.stdout.writableNeedDrain) await once(process.stdout, "drain");
+      }
+      if (line.length + parts[i].length > maxLine) oversized = true;
+      if (!oversized) line += parts[i];
+    }
+  }
+  finish();
+}
+serve();
 
 function handle(line) {
   if (!line.trim()) return;
@@ -70,12 +92,19 @@ function handle(line) {
     send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
     return;
   }
-  if (!msg || typeof msg.method !== "string") {
+  if (!msg || typeof msg.method !== "string" ||
+      (msg.jsonrpc !== undefined && msg.jsonrpc !== "2.0") ||
+      (msg.id != null && typeof msg.id !== "string" && !Number.isFinite(msg.id))) {
     send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
     return;
   }
   if (msg.id === undefined) return;
   const { id, method, params } = msg;
+  if ((params !== undefined && (!params || typeof params !== "object" || Array.isArray(params))) ||
+      (method === "initialize" && params?.protocolVersion !== undefined && typeof params.protocolVersion !== "string")) {
+    send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected object params and string protocolVersion" } });
+    return;
+  }
   if (method === "initialize") {
     send({ jsonrpc: "2.0", id, result: {
       protocolVersion: (params && params.protocolVersion) || "2025-06-18",
@@ -86,7 +115,11 @@ function handle(line) {
     send({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
   } else if (method === "tools/call") {
     const name = params && params.name;
-    const a = (params && params.arguments) || {};
+    const a = params?.arguments;
+    if (typeof name !== "string" || !a || typeof a !== "object" || Array.isArray(a)) {
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected tool name and object arguments" } });
+      return;
+    }
     if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat"].includes(a.preset))) {
       send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email or chat preset for prompt compression only" } });
       return;
@@ -121,7 +154,7 @@ function handle(line) {
     send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
   } else if (method === "ping") {
     send({ jsonrpc: "2.0", id, result: {} });
-  } else if (id !== undefined && !String(method).startsWith("notifications/")) {
+  } else {
     send({ jsonrpc: "2.0", id, error: { code: -32601, message: `method not found: ${method}` } });
   }
 }
