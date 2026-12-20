@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protected straight and curly double quotes and full-width model suffixes. Narrowed Japanese rewrites that lost placement, conditions, request direction or grammatical particles.
+
 - Consolidated crush omission markers for code and repeated paragraphs. Retained ✕ test failures and source locations in default tool previews. Added a fictional tool-output benchmark with retention checks.
 - Added compressed UTF-16 offsets for reverse undo while preserving original diff offsets.
 - Added CLI and MCP prompt presets. Unknown presets and invalid repeated CLI levels or thresholds now fail explicitly.

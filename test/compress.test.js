@@ -336,5 +336,18 @@ for (const {text} of samples) {
     fs.rmSync(dir, { recursive: true });
   }
 }
+for (const level of ["light", "balanced", "max"]) {
+  for (const quote of [String.raw`"内側の\"確認します\"を説明してください。"`, "“「確認します」ご案内します。”"]) {
+    assert.strictEqual(compress(quote + "ご確認ください。", level, {customDict: [["案内", "X"]]}),
+      quote + "確認して" + (level === "max" ? "" : "。"));
+  }
+  for (const phrase of [
+    "設計の確認を行う", "資料の分析を実施する", "内容の調査を行い、報告する",
+    "私のことについては秘密", "詳細についてはっきり説明", "私について説明してほしい",
+  ]) {
+    assert.strictEqual(compress("お手数ですが、" + phrase + "。", level),
+      phrase + (level === "max" ? "" : "。"));
+  }
+}
 require("./seams");
 console.log("all tests passed");
