@@ -7,47 +7,85 @@
 <meta name="description" content="Compress Japanese prompts without dropping what matters. Runs entirely in your browser.">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#FCEFDD;color:#344036;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+body{margin:0;background:#ffffff;color:#1a1a1a;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 .wrap{max-width:720px;margin:0 auto;padding:28px 18px 48px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 h1{font-size:30px;margin:0 0 4px}
-.sub{color:#606860;font-size:14px;margin:0 0 6px;line-height:1.7}
-a{color:#5d7a5d}
-label{font-size:12px;color:#606860;display:block;margin:16px 0 5px}
-textarea{width:100%;min-height:110px;padding:12px;border:1px solid #d8c9ae;border-radius:12px;background:#fffdf7;color:#344036;font:inherit;font-size:15px;line-height:1.7;resize:vertical}
+.lang{display:flex;gap:4px;flex:none;margin-top:6px}
+.lang button{padding:5px 12px;border-radius:999px;border:1px solid #e1e1e1;background:#ffffff;color:#6e6e6e;font:inherit;font-size:13px;cursor:pointer}
+.lang button.on{background:#698569;color:#fff;border-color:#698569}
+.sub{color:#6e6e6e;font-size:14px;margin:0 0 6px;line-height:1.7}
+a{color:#698569}
+label{font-size:12px;color:#6e6e6e;display:block;margin:16px 0 5px}
+textarea{width:100%;min-height:110px;padding:12px;border:1px solid #e1e1e1;border-radius:12px;background:#ffffff;color:#1a1a1a;font:inherit;font-size:15px;line-height:1.7;resize:vertical}
 .seg{display:flex;gap:6px;margin:12px 0}
-.seg button{flex:1;padding:9px;border-radius:999px;border:1px solid #d8c9ae;background:#fffdf7;color:#344036;font:inherit;font-size:14px;cursor:pointer}
+.seg button{flex:1;padding:9px;border-radius:999px;border:1px solid #e1e1e1;background:#ffffff;color:#1a1a1a;font:inherit;font-size:14px;cursor:pointer}
 .seg button.on{background:#698569;color:#fff;border-color:#698569}
-.out{padding:14px;border:1px solid #d8c9ae;border-radius:12px;background:#fff8ec;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word;min-height:60px}
+.out{padding:14px;border:1px solid #e1e1e1;border-radius:12px;background:#fafafa;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word;min-height:60px}
 .stats{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 2px;font-size:14px}
-.stats b{color:#5d7a5d}
-.diff{padding:14px;border:1px dashed #d8c9ae;border-radius:12px;background:#fffdf7;font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.stats b{color:#698569}
+.diff{padding:14px;border:1px dashed #e1e1e1;border-radius:12px;background:#fafafa;font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
 .del{color:#c0392b;text-decoration:line-through;opacity:.75}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
-.copy{padding:9px 18px;border-radius:999px;border:1px solid #698569;background:transparent;color:#5d7a5d;font:inherit;font-size:14px;cursor:pointer}
-.note{font-size:12px;color:#606860;line-height:1.7}
-footer{margin-top:32px;font-size:13px;color:#606860}
+.copy{padding:9px 18px;border-radius:999px;border:1px solid #698569;background:transparent;color:#698569;font:inherit;font-size:14px;cursor:pointer}
+.note{font-size:12px;color:#6e6e6e;line-height:1.7}
+footer{margin-top:32px;font-size:13px;color:#6e6e6e}
 </style>
 </head>
 <body>
 <div class="wrap">
+<div class="top">
 <h1>ja-token-trim</h1>
-<p class="sub">日本語プロンプトを、意味を壊さずに短くする。ブラウザ内だけで処理します（送信なし）。</p>
-<label for="in">入力（自分の文に書き換え可）</label>
+<div class="lang" id="lang"><button data-lang="ja">JA</button><button data-lang="en">EN</button></div>
+</div>
+<p class="sub" id="sub"></p>
+<label for="in" id="labelIn"></label>
 <textarea id="in"></textarea>
 <div class="seg" id="seg">
 <button data-l="light">light</button><button data-l="balanced">balanced</button><button data-l="max">max</button>
 </div>
-<label>圧縮結果</label>
+<label id="labelOut"></label>
 <div class="out" id="out"></div>
 <div class="stats" id="stats"></div>
-<label>消えた部分（赤字）</label>
+<label id="labelDiff"></label>
 <div class="diff" id="diff"></div>
-<div class="row"><span class="note">数値・禁止・否定・「引用」・コード・URLは保持されます</span><button class="copy" id="copy">結果をコピー</button></div>
-<footer><a href="https://github.com/clipass983/ja-token-trim">GitHub: clipass983/ja-token-trim</a>（ライブラリ＋CLI＋MCPサーバー）</footer>
+<div class="row"><span class="note" id="note"></span><button class="copy" id="copy"></button></div>
+<footer><a href="https://github.com/clipass983/ja-token-trim">GitHub: clipass983/ja-token-trim</a><span id="footerNote"></span></footer>
 </div>
 <script src="compress.js"></script>
 <script>
 "use strict";
+var STR = {
+  ja: {
+    title: "ja-token-trim デモ — 日本語プロンプト圧縮",
+    sub: "日本語プロンプトを、意味を壊さずに短くする。ブラウザ内だけで処理します（送信なし）。",
+    labelIn: "入力（自分の文に書き換え可）",
+    labelOut: "圧縮結果",
+    labelDiff: "消えた部分（赤字）",
+    note: "数値・禁止・否定・「引用」・コード・URLは保持されます",
+    copy: "結果をコピー",
+    copied: "コピーした",
+    chars: "文字",
+    tokens: "推定トークン",
+    footerNote: "（ライブラリ＋CLI＋MCPサーバー）"
+  },
+  en: {
+    title: "ja-token-trim demo — Japanese prompt compression",
+    sub: "Compress Japanese prompts without dropping what matters. Runs entirely in your browser; nothing is sent anywhere. The sample below is in Japanese — replace it with your own Japanese text.",
+    labelIn: "Input (edit freely)",
+    labelOut: "Compressed",
+    labelDiff: "Removed parts (red)",
+    note: "Numbers, prohibitions, negations, 「quotes」, code and URLs are preserved",
+    copy: "Copy result",
+    copied: "Copied",
+    chars: "chars",
+    tokens: "est. tokens",
+    footerNote: " (library + CLI + MCP server)"
+  }
+};
+var lang = localStorage.getItem("lang") ||
+  ((navigator.language || "").indexOf("ja") === 0 ? "ja" : "en");
+if (lang !== "ja" && lang !== "en") lang = "en";
 var SAMPLE = "お世話になっております。来週の月曜日までに、見積書の金額が税込で110,000円を超えないように調整していただけますでしょうか。なお、納期は絶対に変更しないでください。ご確認のほど、よろしくお願いいたします。";
 var level = "balanced";
 var inp = document.getElementById("in");
@@ -68,6 +106,7 @@ function diffHtml(a,b){
   return out;
 }
 function render(){
+  var t = STR[lang];
   document.querySelectorAll("#seg button").forEach(function(b){b.classList.toggle("on",b.dataset.l===level);});
   var text = inp.value;
   var out = window.JaTokenTrim.compress(text, level);
@@ -76,22 +115,43 @@ function render(){
   var ta=window.JaTokenTrim.estimateTokens(text), tb=window.JaTokenTrim.estimateTokens(out);
   var pc=a?Math.round((1-b/a)*1000)/10:0, pt=ta?Math.round((1-tb/ta)*1000)/10:0;
   document.getElementById("stats").innerHTML =
-    "<span>文字 <b>"+a+" → "+b+"</b>（-"+pc+"%）</span>" +
-    "<span>推定トークン <b>"+ta+" → "+tb+"</b>（-"+pt+"%）</span>";
+    "<span>"+t.chars+" <b>"+a+" → "+b+"</b>（-"+pc+"%）</span>" +
+    "<span>"+t.tokens+" <b>"+ta+" → "+tb+"</b>（-"+pt+"%）</span>";
   document.getElementById("diff").innerHTML = diffHtml(text,out);
 }
+function applyLang(){
+  var t = STR[lang];
+  document.documentElement.lang = lang;
+  document.title = t.title;
+  document.getElementById("sub").textContent = t.sub;
+  document.getElementById("labelIn").textContent = t.labelIn;
+  document.getElementById("labelOut").textContent = t.labelOut;
+  document.getElementById("labelDiff").textContent = t.labelDiff;
+  document.getElementById("note").textContent = t.note;
+  document.getElementById("copy").textContent = t.copy;
+  document.getElementById("footerNote").textContent = t.footerNote;
+  document.querySelectorAll("#lang button").forEach(function(b){b.classList.toggle("on",b.dataset.lang===lang);});
+  render();
+}
+document.querySelectorAll("#lang button").forEach(function(b){
+  b.addEventListener("click", function(){
+    lang = b.dataset.lang;
+    localStorage.setItem("lang", lang);
+    applyLang();
+  });
+});
 inp.addEventListener("input", render);
 document.querySelectorAll("#seg button").forEach(function(b){
   b.addEventListener("click", function(){ level=b.dataset.l; render(); });
 });
 document.getElementById("copy").addEventListener("click", function(){
   var btn=this, t=document.getElementById("out").textContent;
-  function done(){ btn.textContent="コピーした"; setTimeout(function(){btn.textContent="結果をコピー";},1500); }
+  function done(){ btn.textContent=STR[lang].copied; setTimeout(function(){btn.textContent=STR[lang].copy;},1500); }
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(t).then(done, function(){});
   }
 });
-render();
+applyLang();
 </script>
 </body>
 </html>
