@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 (2026-12-19)
+
+- Added `npm run benchmark:realistic` for 10 hand-written Japanese samples (6,817 characters, no real user data). Character reductions were 5.9% at light, 8.2% at balanced and 10.2% at max. Estimated token reductions were 7.1%, 9.9% and 11.3%, respectively.
+- Fixed rewrites that dropped verbs in placement requests, prohibitions and negations, or abbreviated スマートフォン inside names.
+- Added 100 must-keep cases across three levels. The same cases passed 279/300 times (93.0%) on v0.4.0 and 300/300 (100%) after the fixes. The existing compression suite and all 17 crush tests pass.
+- Short-prompt reductions remain 15.8%, 24.5% and 30.2%. The 12 seeded synthetic `crush()` previews still reduce characters by 79.2%.
+
 ## 0.4.0 (2026-12-14)
 
 - Added CSV, TSV, unified diff and stack previews. Log previews group trailing counters with ranges and recognize ANSI colors.

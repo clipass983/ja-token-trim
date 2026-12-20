@@ -33,11 +33,12 @@
   "name": "ja-token-trim",
   "scripts": {
     "benchmark": "node benchmark/run.js",
-    "test": "node test/compress.test.js && node test/crush.test.js",
+    "test": "node test/compress.test.js && node test/crush.test.js && node test/must-keep.test.js",
+    "benchmark:realistic": "node benchmark/realistic-run.js",
     "benchmark:crush": "node benchmark/crush-run.js"
   },
   "types": "src/index.d.ts",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
