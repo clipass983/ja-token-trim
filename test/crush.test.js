@@ -331,3 +331,32 @@ test("diagnostics survive grouping and minimum budgets", () => {
   const grep = paths.map((_,i) => "C:\\a:b.js:"+i+":"+(i===20 ? "ERROR here" : "match"));
   check(grep.join("\n"), "grep", grep[20]);
 });
+
+test("fictional tool previews retain diagnostics, failing names and literal locations", () => {
+  const {missing} = require("../benchmark/crush-realistic-run");
+  const samples = require("../benchmark/crush-realistic");
+  for (const [name,input] of Object.entries(samples)) {
+    const result = crush(input);
+    assert.deepEqual(missing(input,result.text),[],name);
+    assert.equal(retrieve(result.id),input);
+  }
+  assert.deepEqual(missing("✕ reload\nError: bad\na.js:12","a.js:123"),["✕ reload","Error: bad","a.js:12"]);
+});
+
+test("code and prose consolidate omission counts without merging diagnostics", () => {
+  const source = sample("source.js").replace("  const limit", "  // 詳細.ts:32:1\n  const limit");
+  check(source,"code","詳細.ts:32:1","body lines omitted");
+  assert.equal((crush(source).text.match(/body lines omitted/g)||[]).length,1);
+  const paragraph = "Confirm the updated schedule with everyone on the project.";
+  const notes = [paragraph,"keep this",paragraph,"WARN pending",paragraph,"WARN pending"].join("\n\n");
+  check(notes,"prose","2 duplicate paragraphs omitted","keep this","WARN pending\n\nWARN pending");
+});
+
+test("locations survive grouped matches, log counters and omitted stack frames", () => {
+  const matches = Array.from({length:30},(_,i) => "view.ts:"+i+":17:  const title = translate(key, locale);");
+  check(matches.join("\n"),"grep","view.ts:14:17",matches[1],matches.at(-1));
+  check(sample("build.txt")+"\nINFO see view.ts:71\nINFO see view.ts:72","log",
+    "view.ts:71","view.ts:72","src/check.ts:105:5");
+  const trace = sample("stack.txt");
+  check(trace,"stack",...trace.match(/\/app\/jobs.js:\d+:\d+/g));
+});

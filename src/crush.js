@@ -41,7 +41,7 @@ function retrieve(id, range) {
   return lines.slice(range.start - 1, range.end).join("\n").replace(/\r$/, "");
 }
 
-const issue = /error|warn|fatal|fail|exception|panic|critical|\bnot ok\b|\b(?:err|enoent|eacces|econnrefused|timeout|aborted|killed)\b|[✗✖×❌]|\b(?:exit(?:ed)?(?:\s+with)?(?:[\s_-]*(?:code|status))?|return[_ -]?code)["'\s:=_(-]*[1-9]\d*|\b(?:http(?:\/[\d.]+)?|status(?:[_-]?code)?|code)["'\s:=_-]+[45]\d\d\b|エラー|警告|失敗|異常|障害/i;
+const issue = /error|warn|fatal|fail|exception|panic|critical|\bnot ok\b|\b(?:err|enoent|eacces|econnrefused|timeout|aborted|killed)\b|[✕✗✖×❌]|\b(?:exit(?:ed)?(?:\s+with)?(?:[\s_-]*(?:code|status))?|return[_ -]?code)["'\s:=_(-]*[1-9]\d*|\b(?:http(?:\/[\d.]+)?|status(?:[_-]?code)?|code)["'\s:=_-]+[45]\d\d\b|エラー|警告|失敗|異常|障害/i;
 const stamp = /^\[?(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?\]?\s*/;
 const severity = /^\s*\[?(?:trace|debug|info|warn(?:ing)?|error|fatal|critical|エラー|警告|情報)(?:\]|\s|:|：)/i;
 const grep = /^(.+?):\d+[:-]/;
@@ -133,6 +133,10 @@ function patch(lines, mark) {
   return omitted ? select(annotated,i => keep.has(i),mark).join("\n") : lines.join("\n");
 }
 
+const locationRef = /(?<![\p{L}\p{N}_./\\-])(?:[A-Za-z]:)?[\p{L}\p{N}_./\\-]+\.\w+:\d+(?::\d+)?/gu;
+const references = line => line.match(locationRef) || [];
+const important = line => hasIssue(line) || references(line).length > 0;
+
 function stack(lines, mark) {
   const frames = [];
   lines.forEach((line,i) => {
@@ -144,7 +148,10 @@ function stack(lines, mark) {
     skip.add(i);
     if (pythonFrame.test(lines[i]) && /^    \S/.test(lines[i+1]) && !hasIssue(lines[i+1])) skip.add(i+1);
   }
-  return select(lines,i => !skip.has(i),mark).join("\n");
+  const refs = [...skip].flatMap(i => references(lines[i]));
+  const preview = select(lines,i => !skip.has(i),mark);
+  if (refs.length) preview.push(refs.join(" "));
+  return preview.join("\n");
 }
 
 function detect(text, lines) {
@@ -302,7 +309,7 @@ function logs(lines, mark) {
   const clean = lines.map(s => s.replace(color,"").replace(stamp,""));
   const context = new Set();
   lines.forEach((s,i) => {
-    if (hasIssue(clean[i])) for (let j=i-1; j<=i+1; j++) context.add(j);
+    if (hasIssue(clean[i]) || (!frame.test(clean[i]) && references(clean[i]).length)) for (let j=i-1; j<=i+1; j++) context.add(j);
   });
   const last = lines.length - (lines.at(-1) === "" ? 2 : 1);
   // Identical runs can use the same verbatim exemplar for both ends.
@@ -324,7 +331,11 @@ function logs(lines, mark) {
       const start = i;
       while (i+1 < lines.length && !context.has(i+1) && /^\s*at\s+/.test(lines[i+1].replace(stamp,""))) i++;
       output.push({line});
-      if (i > start) output.push({line: mark((i-start) + " stack frames omitted")});
+      if (i > start) {
+        output.push({line: mark((i-start) + " stack frames omitted")});
+        const refs = lines.slice(start+1,i+1).flatMap(references);
+        if (refs.length) output.push({line: refs.join(" ")});
+      }
     } else if (counter && Number.isSafeInteger(Number(counter[0]))) {
       const number = Number(counter[0]);
       const entry = counters.get(key);
@@ -363,7 +374,24 @@ function grouped(lines, kind, mark) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(line);
   }
-  return [mark("grouped by " + (kind === "grep" ? "file" : "directory")),
+  if (kind === "grep") {
+    const output = [];
+    for (const group of groups.values()) {
+      const refs = [];
+      group.forEach((line,i) => {
+        const match = line.match(grep);
+        if (i < (groups.size === 1 ? 2 : 1) || i === group.length-1 || !match || hasIssue(line) ||
+            references(line.slice(match[0].length)).length) output.push(line);
+        else {
+          const column = line.slice(match[0].length).match(/^([0-9]+):/);
+          refs.push(match[0].slice(0,-1) + (column ? ":"+column[1] : ""));
+        }
+      });
+      if (refs.length) output.push(refs.join(" "));
+    }
+    return [mark("grouped by file, matching lines omitted where only locations shown"), ...output].join("\n");
+  }
+  return [mark("grouped by directory"),
     ...Array.from(groups.values(), group => select(group,
       i => i < (group.length >= 16 ? 2 : 4) || i === group.length-1 || hasIssue(group[i]), mark).join("\n"))].join("\n");
 }
@@ -382,39 +410,36 @@ function tables(lines, mark) {
 
 function code(lines, mark) {
   let bodyIndent = -1;
-  return select(lines, i => {
-    const s = lines[i];
+  const kept = lines.filter(s => {
     const indent = s.search(/\S/);
     if (indent >= 0 && indent <= bodyIndent) bodyIndent = -1;
     if (signature.test(s) && /[{:]\s*$/.test(s)) {
       bodyIndent = indent;
       return true;
     }
-    return bodyIndent < 0 || imports.test(s) || hasIssue(s) || /^\s*throw\b/.test(s);
-  }, mark).join("\n");
+    return bodyIndent < 0 || imports.test(s) || important(s) || /^\s*throw\b/.test(s);
+  });
+  return [mark((lines.length-kept.length)+" body lines omitted"), ...kept].join("\n");
 }
 
 function prose(text, level, mark) {
   if (fence.test(text) || text.includes("\0") || text.split("\n").some(line => line.length > 65535)) return text;
   const lines = text.split("\n");
   if (lines.length >= 100) {
-    return select(lines,i => i < 12 || i >= lines.length-12 || hasIssue(lines[i]),mark).join("\n");
+    return select(lines,i => i < 12 || i >= lines.length-12 || important(lines[i]),mark).join("\n");
   }
   const seen = new Set();
-  let changed = false;
+  let changed = false, duplicates = 0;
   const parts = text.split(/((?:\r?\n){2,})/);
   const output = [];
   for (let i=0; i<parts.length; i++) {
     const part = parts[i];
-    if (!part || hasIssue(part) || /[/\\]/.test(part)) {
+    if (!part || important(part) || /[/\\]/.test(part)) {
       output.push(part);
     } else if (seen.has(part)) {
-      let count = 1;
-      while (parts[i+2] === part) {
-        i += 2;
-        count++;
-      }
-      output.push(mark(count + " duplicate paragraphs omitted"));
+      duplicates++;
+      i++; // skip the separator following this duplicate
+      continue;
     } else {
       seen.add(part);
       const out = compress(part, level);
@@ -424,7 +449,10 @@ function prose(text, level, mark) {
     output.push(parts[++i] || "");
   }
   const result = output.join("");
-  return changed ? mark("prose shortened") + "\n" + result : result;
+  const details = [];
+  if (changed) details.push("prose shortened");
+  if (duplicates) details.push(duplicates+" duplicate paragraphs omitted");
+  return details.length ? mark(details.join(", ")) + "\n" + result : result;
 }
 
 // Budget from the original so that line counts and diagnostics survive even

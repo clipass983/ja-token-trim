@@ -34,7 +34,8 @@
     "benchmark": "node benchmark/run.js",
     "test": "node test/compress.test.js && node test/crush.test.js && node test/must-keep.test.js && node test/packaging.test.mjs",
     "benchmark:realistic": "node benchmark/realistic-run.js",
-    "benchmark:crush": "node benchmark/crush-run.js"
+    "benchmark:crush": "node benchmark/crush-run.js",
+    "benchmark:crush:realistic": "node benchmark/crush-realistic-run.js"
   },
   "types": "src/index.d.ts",
   "version": "0.5.0",

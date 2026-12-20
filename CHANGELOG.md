@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Consolidated crush omission markers for code and repeated paragraphs. Retained ✕ test failures and source locations in default tool previews. Added a fictional tool-output benchmark with retention checks.
 - Added compressed UTF-16 offsets for reverse undo while preserving original diff offsets.
 - Added CLI and MCP prompt presets. Unknown presets and invalid repeated CLI levels or thresholds now fail explicitly.
 - Fixed scalar JSON and binary diff detection, cache eviction on invalid JSON, ambiguous grep path grouping and diagnostic visibility with ANSI colors or small budgets.
