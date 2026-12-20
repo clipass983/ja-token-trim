@@ -25,7 +25,7 @@ Run all benchmark commands from the root of a git clone. The npm package exclude
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
 | light | 2823 -> 2378 | -15.8% | ~1844 -> ~1528 | -17.1% |
-| balanced | 2823 -> 2130 | -24.5% | ~1844 -> ~1354 | -26.6% |
+| balanced | 2823 -> 2127 | -24.7% | ~1844 -> ~1351 | -26.7% |
 | max | 2823 -> 1971 | -30.2% | ~1844 -> ~1265 | -31.4% |
 
 An earlier tiktoken measurement (o200k) on a previous rule set gave -16.9% at balanced. That historical measurement has not been repeated for v0.5.0.
@@ -86,16 +86,16 @@ ja-token-trim --diff CLAUDE.md
 ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
 ```
 
-CommonJS, ESM and TypeScript expose `compressWithDiff(text, level?, options?)` with the same arguments as `compress`. It returns `{ original, text, changes, stats }`. Each edit holds `{ before, after, index }` for a changed line fragment between protected spans. If the line count changes, the edit covers the whole unprotected segment. Apply edits from last to first at original UTF-16 offsets. Unchanged input yields an empty list. The CLI shows these segments with `-` and `+` lines.
+CommonJS, ESM and TypeScript expose `compressWithDiff(text, level?, options?)` with the same arguments as `compress`. It returns `{ original, text, changes, stats }`. Each edit holds `{ before, after, index, compressedIndex }` for a changed line fragment between protected spans. If the line count changes, the edit covers the whole unprotected segment. Apply edits from last to first at original UTF-16 offsets (`index`). To restore the original from `text`, iterate last to first at `compressedIndex` and replace each `after` with `before`. Unchanged input yields an empty list. The CLI shows these segments with `-` and `+` lines.
 
 `stats` includes UTF-16 lengths `charsBefore` and `charsAfter`, estimates `tokensBefore` and `tokensAfter`, and `ratio`, the fraction of estimated tokens saved (0 for a zero baseline).
 
-Both functions accept `preset` as a default for `protectWords`. Explicit `protectWords`, including `[]`, replaces the list. Level and dictionary settings are independent.
+Both functions accept `preset` as a default for `protectWords`. Explicit `protectWords`, including `[]`, replaces the list. Protected phrases take precedence over dictionary substitutions at every level. Unknown presets throw `RangeError`, even with explicit words. The CLI accepts `--preset email|chat` and MCP `compress_japanese_prompt` accepts `preset`. Invalid presets give exit 2 or MCP error `-32602`.
 
 - `chat` protects ありがとうございます and よろしくお願いします.
 - `email` also protects お疲れ様です, お疲れさまです, よろしくお願いいたします, よろしくお願い申し上げます and ご確認ください.
 
-`--check` reports estimated token savings per file or for stdin when no files are given. It never rewrites files. The threshold accepts 0–100 percent (default 0). Exit 1 if any unrounded saving strictly exceeds the threshold, 0 otherwise, or 2 for usage or I/O errors. Use `--json` for structured reports. Both review modes are for prompt compression only.
+`--check` reports estimated token savings per file or for stdin when no files are given. It never rewrites files. The threshold accepts 0–100 percent (default 0). Exit 1 if any unrounded saving strictly exceeds the threshold, 0 otherwise, or 2 for usage or I/O errors. Use `--json` for structured reports. Both review modes require UTF-8 prompt text without NUL bytes. Each level and threshold must be valid. `--diff` exits 0 on success and 2 on errors. It cannot be combined with `--check`, `--audit`, `--stats` or `--json`.
 
 ## MCP server
 
@@ -116,7 +116,7 @@ const original = retrieve(result.id);
 const excerpt = retrieve(result.id, { start: 1, end: 20 });
 ```
 
-The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `csv`, `tsv`, `diff`, `stack`, `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?, maxChars?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
+The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `csv`, `tsv`, `diff`, `stack`, `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. JSON includes top-level strings, numbers, booleans and null. Binary patch markers count as diffs. Ambiguous numeric colon components in grep paths can limit grouping. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?, maxChars?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
 
 The library and MCP server each keep a process-local LRU of up to 200 originals and 50 MiB of UTF-16 payload. Larger inputs are rejected. A miss returns `undefined` in the library or an MCP error. Keep a trusted server per session since anyone with access and an ID can read the original.
 
@@ -132,21 +132,21 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 
 | Synthetic input | Original | Preview | Reduction |
 |---|---:|---:|---:|
-| API JSON | 19,179 | 581 | 97.0% |
-| Build log | 24,927 | 1,179 | 95.3% |
-| File listing | 12,400 | 3,237 | 73.9% |
-| Grep results | 19,385 | 5,098 | 73.7% |
+| API JSON | 19,179 | 674 | 96.5% |
+| Build log | 24,927 | 1,230 | 95.1% |
+| File listing | 12,400 | 2,353 | 81.0% |
+| Grep results | 19,385 | 3,700 | 80.9% |
 | Japanese meeting notes | 1,988 | 1,697 | 14.6% |
 | Source code | 11,067 | 6,990 | 36.8% |
 | Markdown table | 1,381 | 191 | 86.2% |
 | CSV | 2,304 | 266 | 88.5% |
 | TSV | 2,304 | 266 | 88.5% |
-| Diff | 927 | 343 | 63.0% |
+| Diff | 927 | 231 | 75.1% |
 | Stack | 1,083 | 230 | 78.8% |
 | Mixed (log) | 1,289 | 385 | 70.1% |
 | **Total** | **98,234** | **18,213** | **81.5%** |
 
-On the original seven samples, reduction rose from 74.8% to 79.0%. The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
+On the original seven samples, reduction rose from 74.8% to 81.4%. The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 

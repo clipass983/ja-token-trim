@@ -61,6 +61,7 @@ test("Japanese and English paragraphs, protected details and no expansion", () =
 
 test("inclusive ranges, validation, and LRU touch on read", () => {
   const ids = Array.from({length:200},(_,i) => crush(i+"\r\n二\r\n三\r\n四").id);
+  assert.throws(() => crush("invalid",{kind:"json"}));
   assert.equal(retrieve(ids[0],{start:2,end:3}),"二\r\n三");
   crush("new entry");
   assert.equal(retrieve(ids[1]),undefined);
@@ -296,4 +297,37 @@ test("nested error payloads and tight-budget failures take priority", () => {
   const log = "WARN low\n".repeat(30)+"ERROR high\nINFO end";
   assert(crush(log,{maxChars:60}).text.includes("ERROR high"));
   assert(crush("INFO start\n".repeat(30)+"ERROR 1",{maxChars:48}).text.includes("ERROR 1"));
+});
+
+test("scalar JSON, nested arrays and binary-only patches", () => {
+  for (const text of ["null", "true", "-1.2e3", JSON.stringify("ご確認ください。".repeat(100))]) {
+    const result = crush(text);
+    assert.equal(result.kind, "json");
+    assert.deepEqual(result, crush(text, {kind:"json"}));
+    assert.equal(retrieve(result.id), text);
+  }
+  const rows = Array.from({length:60}, (_,i) => [i, i === 32 ? "ERROR rare" : "value".repeat(10)]);
+  check(JSON.stringify(rows), "json", "ERROR rare");
+  for (const marker of ["Binary files a/p and b/p differ", "GIT binary patch"]) {
+    const patch = "diff --git a/p b/p\r\n" + marker + "\r\n";
+    assert.equal(crush(patch).kind, "diff");
+    assert.equal(crush(patch).text, patch);
+  }
+});
+
+test("diagnostics survive grouping and minimum budgets", () => {
+  const log = Array.from({length:80}, (_,i) => "INFO job \x1b[31mERR\x1b[0m " + i);
+  const text = log.join("\n");
+  assert.equal(crush(text).text, text);
+  const repeated = "WARN abc\nERROR bad\n".repeat(50);
+  for (const maxChars of [48, 49, 64, Number.MAX_SAFE_INTEGER]) {
+    const result = crush(repeated, {maxChars});
+    assert(result.text.includes("ERROR bad"));
+    assert(result.text.length <= maxChars);
+    assert.equal(retrieve(result.id), repeated);
+  }
+  const paths = Array.from({length:40}, (_,i) => "C:\\a:12:part"+i+".js:42:match");
+  assert.equal(crush(paths.join("\n")).text, paths.join("\n"));
+  const grep = paths.map((_,i) => "C:\\a:b.js:"+i+":"+(i===20 ? "ERROR here" : "match"));
+  check(grep.join("\n"), "grep", grep[20]);
 });

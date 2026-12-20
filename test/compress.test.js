@@ -336,4 +336,5 @@ for (const {text} of samples) {
     fs.rmSync(dir, { recursive: true });
   }
 }
+require("./seams");
 console.log("all tests passed");

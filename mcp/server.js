@@ -41,6 +41,7 @@ const TOOLS = [
       type: "object",
       properties: {
         text: { type: "string" },
+        preset: { type: "string", enum: ["email", "chat"] },
         level: { type: "string", enum: ["light", "balanced", "max"], default: "balanced" },
       },
       required: ["text"],
@@ -86,6 +87,10 @@ function handle(line) {
   } else if (method === "tools/call") {
     const name = params && params.name;
     const a = (params && params.arguments) || {};
+    if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat"].includes(a.preset))) {
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email or chat preset for prompt compression only" } });
+      return;
+    }
     if (name === "crush_context" || name === "retrieve_original") {
       try {
         const text = name === "crush_context" ? JSON.stringify(crush(a.text, a)) : retrieve(a.id, a.range);
@@ -104,7 +109,7 @@ function handle(line) {
     }
     let text;
     if (name === "compress_japanese_prompt") {
-      const out = compress(a.text, a.level || "balanced");
+      const out = compress(a.text, a.level, { preset: a.preset });
       const before = estimateTokens(a.text), after = estimateTokens(out);
       text = `${out}\n\n[ja-token-trim] ~${before} -> ~${after} tokens (-${before ? ((1 - after / before) * 100).toFixed(1) : 0}%)`;
     } else if (name === "estimate_tokens") {

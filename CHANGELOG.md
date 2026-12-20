@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added compressed UTF-16 offsets for reverse undo while preserving original diff offsets.
+- Added CLI and MCP prompt presets. Unknown presets and invalid repeated CLI levels or thresholds now fail explicitly.
+- Fixed scalar JSON and binary diff detection, cache eviction on invalid JSON, ambiguous grep path grouping and diagnostic visibility with ANSI colors or small budgets.
+
 - Added `compressWithDiff` and CLI `--diff` for reviewing segment edits, plus `chat` and `email` protection presets.
 - Added read-only CI checks with `--check --threshold N` for per-file estimated token savings.
 - Added named ES module imports and explicit type mappings for the root and `/crush`. CommonJS and `/src/compress` remain available. Removing the wildcard blocks other deep imports.

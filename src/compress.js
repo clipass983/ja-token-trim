@@ -369,6 +369,11 @@
     original = String(original);
     var changes = [];
     var text = run(original, level, options, changes);
+    var delta = 0;
+    for (var edit of changes) {
+      edit.compressedIndex = edit.index + delta;
+      delta += edit.after.length - edit.before.length;
+    }
     var tokensBefore = estimateTokens(original), tokensAfter = estimateTokens(text);
     return { original, text, changes, stats: {
       charsBefore: original.length, charsAfter: text.length, tokensBefore, tokensAfter,
@@ -379,6 +384,8 @@
   function run(text, level, options, changes) {
     if (level !== "light" && level !== "max") level = "balanced";
     options = options || {};
+    if (options.preset !== undefined && options.preset !== "email" && options.preset !== "chat")
+      throw new RangeError("Unknown preset (email|chat)");
     if (/[\0\uFFFD\uE000-\uE003]/.test(text)) return text;
     var protectedSpans = [];
     var words = options.protectWords || (options.preset === "email" ? email : options.preset === "chat" ? chat : []);

@@ -11,11 +11,11 @@ export interface CompressOptions {
 export declare function compress(text: string, level?: Level, options?: CompressOptions): string;
 /** Approximate token count, independent of any model tokenizer. */
 export declare function estimateTokens(text: string): number;
-/** Segment edits in original UTF-16 offsets. Apply last to first. */
+/** Segment edits in original UTF-16 offsets. Apply last to first. Undo last to first at compressedIndex. */
 export declare function compressWithDiff(text: string, level?: Level, options?: CompressOptions): {
   original: string;
   text: string;
-  changes: Array<{ before: string; after: string; index: number }>;
+  changes: Array<{ before: string; after: string; index: number; compressedIndex: number }>;
   stats: {
     charsBefore: number;
     charsAfter: number;
