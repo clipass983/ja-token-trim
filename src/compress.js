@@ -32,7 +32,20 @@
 
   // 辞書や保護語とコード等で同じマーカーを二重に割り当てない。
   function mask(text, words, spans) {
-    var ranges = [];
+    // Scanner ranges arrive in order. Only protectWords needs a sorted merge.
+    var ranges = [], out = "", last = 0, pending = -1;
+    function protect(from, to) {
+      if (words.length) ranges.push([from, to]);
+      else merge(from, to);
+    }
+    function merge(from, to) {
+      if (pending < 0 || from > last) {
+        if (pending >= 0) spans.push(text.slice(pending, last));
+        out += text.slice(last, from) + "\uE000";
+        pending = from;
+      }
+      last = Math.max(last, to);
+    }
     var closingQuote = { "「": "」", "『": "』", "“": "”", '"': '"' };
     var quotes = [], start, searchBudget = 50000000;
     // An indented line is protected as a unit, but Japanese quotes can
@@ -40,7 +53,7 @@
     function quote(token, from, to) {
       if (quotes.length && token === quotes[quotes.length - 1]) {
         quotes.pop();
-        if (!quotes.length) ranges.push([start, to]);
+        if (!quotes.length) protect(start, to);
       } else if (closingQuote[token]) {
         if (!quotes.length) start = from;
         quotes.push(closingQuote[token]);
@@ -58,7 +71,7 @@
         if ((match.index - slash) % 2) continue;
       }
       if (/^(?: {4}|\t)/.test(token)) {
-        if (!quotes.length) ranges.push([match.index, re.lastIndex]);
+        if (!quotes.length) protect(match.index, re.lastIndex);
         // Ignore delimiters inside string literals in indented code.
         var literal = "";
         for (var mark of token.matchAll(/\\.|["'`「」『』]/g)) {
@@ -75,10 +88,10 @@
       } else if (closingQuote[token] || /^[」』”]$/.test(token)) {
         quote(token, match.index, re.lastIndex);
       } else if (!quotes.length) {
-        ranges.push([match.index, re.lastIndex]);
+        protect(match.index, re.lastIndex);
       }
     }
-    if (quotes.length) ranges.push([start, text.length]);
+    if (quotes.length) protect(start, text.length);
     for (var word of new Set(words)) {
       if (!word) continue;
       var pos = 0;
@@ -90,28 +103,22 @@
       }
     }
     if (words.length) ranges.sort(function (a, b) { return a[0] - b[0]; });
-    var out = "", last = 0;
-    for (var i = 0; i < ranges.length; i++) {
-      var from = ranges[i][0], to = ranges[i][1];
-      while (i + 1 < ranges.length && ranges[i + 1][0] <= to) {
-        to = Math.max(to, ranges[++i][1]);
-      }
-      out += text.slice(last, from) + "\uE000" + spans.length + "\uE001";
-      spans.push(text.slice(from, to));
-      last = to;
-    }
+    for (var range of ranges) merge(range[0], range[1]);
+    if (pending >= 0) spans.push(text.slice(pending, last));
     return out + text.slice(last);
   }
 
   // 辞書の連鎖展開で巨大な文字列を生成しない。上限超過時は原文を維持。
   function restore(work, spans, dict, original, masked, changes) {
     var limit = Math.max(65536, original.length * 4);
-    var marker = /(\uE000\d+\uE001)/;
+    // Rules never consume or reorder the reserved separator.
+    if (!dict.length && work === masked) return original;
+    var marker = /(\uE000)/;
     var parts = work.split(marker);
     var size = 0;
     for (var i = 0; i < parts.length; i++) {
       if (i % 2) {
-        parts[i] = spans[Number(parts[i].slice(1, -1))];
+        parts[i] = spans[(i - 1) / 2];
       } else if (parts[i]) {
         for (var pair of dict) {
           if (!pair[0] || !parts[i].includes(pair[0])) continue;

@@ -373,5 +373,19 @@ for (const level of ["light", "balanced", "max"]) {
       phrase + (level === "max" ? "" : "。"));
   }
 }
+{
+  const { compressWithDiff } = require("../src/compress.js");
+  const dense = "`a` 「可能であれば」 `b` ".repeat(2048).trimEnd();
+  for (const level of ["light", "balanced", "max"]) {
+    assert.strictEqual(compress(dense, level), dense);
+    const result = compressWithDiff("お手数ですが、" + dense + "可能であれば", level);
+    assert.strictEqual(result.text, dense + "可能なら");
+    assert.deepStrictEqual(result.changes.map(edit => edit.compressedIndex), [0, dense.length]);
+    const options = { protectWords: ["XYZ", "ZXY"], customDict: [["XYZ", "!"], ["可能なら", "可"]] };
+    assert.strictEqual(compress("`a`「b」XYZXYZ可能であれば", level, options), "`a`「b」XYZXYZ可");
+    assert.strictEqual(compress("    「可能であれば\n可能であれば」可能であれば", level),
+      "    「可能であれば\n可能であれば」可能なら");
+  }
+}
 require("./seams");
 console.log("all tests passed");
