@@ -21,7 +21,7 @@ jobs:
       - name: Build demo from current source
         run: |
           mkdir -p _site
-          cp demo/index.html _site/index.html
+          sed 's|src="\.\./src/compress\.js"|src="compress.js"|' demo/index.html > _site/index.html
           cp src/compress.js _site/compress.js
       - uses: actions/configure-pages@v5
         with:

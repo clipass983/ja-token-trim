@@ -18,8 +18,11 @@ h1{font-size:30px;margin:0 0 4px}
 a{color:#698569}
 label{font-size:12px;color:#6e6e6e;display:block;margin:16px 0 5px}
 textarea{width:100%;min-height:110px;padding:12px;border:1px solid #e1e1e1;border-radius:12px;background:#ffffff;color:#1a1a1a;font:inherit;font-size:15px;line-height:1.7;resize:vertical}
-.seg{display:flex;gap:6px;margin:12px 0}
-.seg button{flex:1;padding:9px;border-radius:999px;border:1px solid #e1e1e1;background:#ffffff;color:#1a1a1a;font:inherit;font-size:14px;cursor:pointer}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0}
+.controls label{margin:0}
+.seg{display:flex;flex:1;gap:6px}
+.seg button{flex:1}
+.seg button,.controls select{padding:9px;border-radius:999px;border:1px solid #e1e1e1;background:#ffffff;color:#1a1a1a;font:inherit;font-size:14px;cursor:pointer}
 .seg button.on{background:#698569;color:#fff;border-color:#698569}
 .out{padding:14px;border:1px solid #e1e1e1;border-radius:12px;background:#fafafa;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word;min-height:60px}
 .stats{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 2px;font-size:14px}
@@ -41,8 +44,13 @@ footer{margin-top:32px;font-size:13px;color:#6e6e6e}
 <p class="sub" id="sub"></p>
 <label for="in" id="labelIn"></label>
 <textarea id="in"></textarea>
+<div class="controls">
 <div class="seg" id="seg">
 <button data-l="light">light</button><button data-l="balanced">balanced</button><button data-l="max">max</button>
+</div>
+<label><span id="labelPreset"></span>
+<select id="preset"><option value=""></option><option value="email"></option><option value="chat"></option></select>
+</label>
 </div>
 <label id="labelOut"></label>
 <div class="out" id="out"></div>
@@ -52,7 +60,7 @@ footer{margin-top:32px;font-size:13px;color:#6e6e6e}
 <div class="row"><span class="note" id="note"></span><button class="copy" id="copy"></button></div>
 <footer><a href="https://github.com/clipass983/ja-token-trim">GitHub: clipass983/ja-token-trim</a><span id="footerNote"></span></footer>
 </div>
-<script src="compress.js"></script>
+<script src="../src/compress.js"></script>
 <script>
 "use strict";
 var STR = {
@@ -61,7 +69,10 @@ var STR = {
     sub: "日本語プロンプトを、意味を壊さずに短くする。ブラウザ内だけで処理します（送信なし）。",
     labelIn: "入力（自分の文に書き換え可）",
     labelOut: "圧縮結果",
-    labelDiff: "消えた部分（赤字）",
+    labelPreset: "プリセット",
+    presets: ["なし", "メール", "チャット"],
+    labelDiff: "削除・置換された部分（赤字）",
+    unavailable: "差分を表示できません",
     note: "数値・禁止・否定・「引用」・コード・URLは保持されます",
     copy: "結果をコピー",
     copied: "コピーした",
@@ -74,7 +85,10 @@ var STR = {
     sub: "Compress Japanese prompts without dropping what matters. Runs entirely in your browser; nothing is sent anywhere. The sample below is in Japanese — replace it with your own Japanese text.",
     labelIn: "Input (edit freely)",
     labelOut: "Compressed",
-    labelDiff: "Removed parts (red)",
+    labelPreset: "Preset",
+    presets: ["None", "Email", "Chat"],
+    labelDiff: "Removed or replaced text (red)",
+    unavailable: "Diff unavailable",
     note: "Numbers, prohibitions, negations, 「quotes」, code and URLs are preserved",
     copy: "Copy result",
     copied: "Copied",
@@ -83,7 +97,9 @@ var STR = {
     footerNote: " (library + CLI + MCP server)"
   }
 };
-var lang = localStorage.getItem("lang") ||
+var lang;
+try { lang = localStorage.getItem("lang"); } catch {}
+lang = lang ||
   ((navigator.language || "").indexOf("ja") === 0 ? "ja" : "en");
 if (lang !== "ja" && lang !== "en") lang = "en";
 var SAMPLE = "お世話になっております。来週の月曜日までに、見積書の金額が税込で110,000円を超えないように調整していただけますでしょうか。なお、納期は絶対に変更しないでください。ご確認のほど、よろしくお願いいたします。";
@@ -91,38 +107,49 @@ var level = "balanced";
 var inp = document.getElementById("in");
 inp.value = SAMPLE;
 function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function diffHtml(a,b){
-  if(a.length>1500||b.length>1500) return esc(a);
-  var n=a.length,m=b.length,dp=[],i,j;
-  for(i=0;i<=n;i++) dp.push(new Array(m+1).fill(0));
-  for(i=n-1;i>=0;i--) for(j=m-1;j>=0;j--) dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
-  var out="",x=0,y=0;
-  while(x<n&&y<m){
-    if(a[x]===b[y]){out+=esc(a[x]);x++;y++;}
-    else if(dp[x+1][y]>=dp[x][y+1]){out+='<s class="del">'+esc(a[x])+"</s>";x++;}
-    else y++;
-  }
-  while(x<n){out+='<s class="del">'+esc(a[x])+"</s>";x++;}
-  return out;
+var preset = document.getElementById("preset");
+function diffHtml(text, changes){
+  var html = "", cursor = 0;
+  changes.forEach(function(edit){
+    // Edits can cover a whole line. Keep shared edges unmarked.
+    var before = Array.from(edit.before), after = Array.from(edit.after);
+    var start = 0, end = before.length, tail = after.length;
+    while(start < end && before[start] === after[start]) start++;
+    while(end > start && tail > start && before[end-1] === after[tail-1]){
+      end--;
+      tail--;
+    }
+    html += esc(text.slice(cursor, edit.index)) + esc(before.slice(0,start).join(""));
+    if(end > start) html += '<s class="del">' + esc(before.slice(start,end).join("")) + "</s>";
+    html += esc(before.slice(end).join(""));
+    cursor = edit.index + edit.before.length;
+  });
+  return html + esc(text.slice(cursor));
 }
 function render(){
   var t = STR[lang];
   document.querySelectorAll("#seg button").forEach(function(b){b.classList.toggle("on",b.dataset.l===level);});
   var text = inp.value;
-  var out = window.JaTokenTrim.compress(text, level);
+  var api = window.JaTokenTrim;
+  var options = preset.value ? { preset: preset.value } : {};
+  var result = typeof api.compressWithDiff === "function" ? api.compressWithDiff(text, level, options) : null;
+  var out = result ? result.text : api.compress(text, level, options);
   document.getElementById("out").textContent = out;
   var a=text.length, b=out.length;
-  var ta=window.JaTokenTrim.estimateTokens(text), tb=window.JaTokenTrim.estimateTokens(out);
+  var ta=result ? result.stats.tokensBefore : api.estimateTokens(text);
+  var tb=result ? result.stats.tokensAfter : api.estimateTokens(out);
   var pc=a?Math.round((1-b/a)*1000)/10:0, pt=ta?Math.round((1-tb/ta)*1000)/10:0;
   document.getElementById("stats").innerHTML =
     "<span>"+t.chars+" <b>"+a+" → "+b+"</b>（-"+pc+"%）</span>" +
     "<span>"+t.tokens+" <b>"+ta+" → "+tb+"</b>（-"+pt+"%）</span>";
-  document.getElementById("diff").innerHTML = diffHtml(text,out);
+  document.getElementById("diff").innerHTML = result ? diffHtml(text, result.changes) : esc(t.unavailable);
 }
 function applyLang(){
   var t = STR[lang];
   document.documentElement.lang = lang;
   document.title = t.title;
+  document.getElementById("labelPreset").textContent = t.labelPreset;
+  t.presets.forEach(function(name,i){ preset.options[i].textContent = name; });
   document.getElementById("sub").textContent = t.sub;
   document.getElementById("labelIn").textContent = t.labelIn;
   document.getElementById("labelOut").textContent = t.labelOut;
@@ -136,10 +163,11 @@ function applyLang(){
 document.querySelectorAll("#lang button").forEach(function(b){
   b.addEventListener("click", function(){
     lang = b.dataset.lang;
-    localStorage.setItem("lang", lang);
+    try { localStorage.setItem("lang", lang); } catch {}
     applyLang();
   });
 });
+preset.addEventListener("change", render);
 inp.addEventListener("input", render);
 document.querySelectorAll("#seg button").forEach(function(b){
   b.addEventListener("click", function(){ level=b.dataset.l; render(); });

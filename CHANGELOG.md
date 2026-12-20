@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Updated the bilingual demo with email and chat presets and API-based change highlighting. Open `demo/index.html` directly from the checkout for local preview.
 
 - Protected straight and curly double quotes and full-width model suffixes. Narrowed Japanese rewrites that lost placement, conditions, request direction or grammatical particles.
 
