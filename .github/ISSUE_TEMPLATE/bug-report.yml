@@ -1,0 +1,36 @@
+name: Bug report / バグ報告
+description: Crash, wrong CLI/MCP behavior, or anything other than a must-keep failure / クラッシュやCLI・MCPの不具合（must-keep以外）
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / 何が起きたか
+      description: Expected behavior vs. actual behavior. Include the error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 再現手順
+      description: Command or code snippet, plus the input text if relevant. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where? / どこで
+      options:
+        - Library / ライブラリ
+        - CLI
+        - MCP server
+        - crush()
+        - Other / その他
+  - type: input
+    id: version
+    attributes:
+      label: Version and Node.js / バージョンとNode.js
+      description: Leave blank if unsure.
+      placeholder: "e.g. ja-token-trim 0.5.0, Node 22"

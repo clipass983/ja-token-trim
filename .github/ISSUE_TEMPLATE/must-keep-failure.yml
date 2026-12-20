@@ -1,0 +1,44 @@
+name: Must-keep failure / 消えてはいけない語が消えた
+description: A word or meaning that must be preserved was dropped or changed / 保持すべき語・意味が圧縮で消えた・変わった
+title: "[must-keep]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: input
+    attributes:
+      label: Input text / 入力文
+      description: The original text before compression. Trim it to the smallest example that still fails, and remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Compressed output / 圧縮後の出力
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: must-keep
+    attributes:
+      label: What should have been kept? / 消えてはいけなかった語・意味
+      placeholder: "e.g. 「〜しないでください」の否定 / the negation"
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Level / レベル
+      options:
+        - light
+        - balanced
+        - max
+        - crush()
+        - Not sure / 不明
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / バージョン
+      placeholder: "e.g. 0.5.0"
