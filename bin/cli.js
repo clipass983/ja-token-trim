@@ -16,6 +16,10 @@ let check = false, diff = false, threshold, preset;
 const files = [];
 const diskCache = require("./cache");
 let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars;
+function usage(message) {
+  console.error(message);
+  process.exit(2);
+}
 const retrieving = args[0] === "retrieve";
 if (retrieving) args.shift();
 for (let i = 0; i < args.length; i++) {
@@ -24,30 +28,26 @@ for (let i = 0; i < args.length; i++) {
   if (a === "--level" || a.startsWith("--level=")) {
     level = a === "--level" ? args[++i] : a.slice(8);
     if (!["light", "balanced", "max"].includes(level)) {
-      console.error(`unknown level: ${level} (light|balanced|max)`);
-      process.exit(2);
+      usage(`unknown level: ${level} (light|balanced|max)`);
     }
   }
   else if (a === "--preset" || a.startsWith("--preset=")) {
     preset = a === "--preset" ? args[++i] : a.slice(9);
     if (!["email", "chat"].includes(preset)) {
-      console.error("Unknown preset (email|chat)");
-      process.exit(2);
+      usage("Unknown preset (email|chat)");
     }
   }
   else if (a === "--clear-cache") clearing = true;
   else if (a === "--cache-dir") {
     cacheDir = args[++i];
     if (!cacheDir || cacheDir.startsWith("-")) {
-      console.error("Expected a cache directory");
-      process.exit(2);
+      usage("Expected a cache directory");
     }
   }
   else if (a === "--max-chars") {
     maxChars = Number(args[++i]);
     if (!Number.isSafeInteger(maxChars) || maxChars < 48) {
-      console.error("--max-chars requires an integer >= 48");
-      process.exit(2);
+      usage("--max-chars requires an integer >= 48");
     }
   }
   else if (a === "--crush") crushing = true;
@@ -58,21 +58,21 @@ for (let i = 0; i < args.length; i++) {
     const value = a === "--threshold" ? args[++i] : a.slice(12);
     threshold = /^(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : NaN;
     if (!(threshold >= 0 && threshold <= 100)) {
-      console.error("--threshold requires a percentage from 0 to 100");
-      process.exit(2);
+      usage("--threshold requires a percentage from 0 to 100");
     }
   }
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
     process.exit(0);
   } else if (a.startsWith("-")) {
-    console.error(`Unknown option: ${a} (use -- before filenames beginning with -)`);
-    process.exit(2);
+    usage(`Unknown option: ${a} (use -- before filenames beginning with -)`);
   } else files.push(a);
 }
 function report(name, text) {
+  const reserved = check && /[\uFFFD\uE000-\uE003]/.exec(text);
+  if (reserved) return { name, skipped: true, reason: "U+" + reserved[0].charCodeAt(0).toString(16).toUpperCase() };
   const result = crushing && crush(text, {level,maxChars});
   if (crushing && cacheDir) diskCache(cacheDir,result.id,text);
   const out = crushing ? result.text : compress(text, level, { preset });
@@ -94,17 +94,19 @@ function main(inputs) {
     return;
   }
   const results = inputs.map(([name, text]) => report(name, text));
-  if (check && results.some(({ before, after }) =>
+  if (results.some(r => r.skipped)) process.exitCode = 2;
+  else if (check && results.some(({ before, after }) =>
     before && 100 * (before - after) / before > (threshold ?? 0))) process.exitCode = 1;
   if (json) {
     console.log(JSON.stringify(results.map(({ out, ...r }) => ({ ...r, level, output: audit ? undefined : out })), null, 2));
     return;
   }
   for (const r of results) {
-    if (audit) {
+    if (r.skipped) console.log(`${r.name}: skipped (${r.reason})`);
+    else if (audit) {
       console.log(`${r.name}: ~${r.before} -> ~${r.after} tokens (-${r.pct}%, ${r.charsBefore} -> ${r.charsAfter} chars, level=${level})`);
     } else {
-      process.stdout.write(r.out + (maxChars !== undefined || !r.out || r.out.endsWith("\n") ? "" : "\n"));
+      process.stdout.write(r.out + ((maxChars !== undefined && r === results[results.length - 1]) || !r.out || r.out.endsWith("\n") ? "" : "\n"));
       if (stats) console.error(`[ja-token-trim] ~${r.before} -> ~${r.after} tokens (-${r.pct}%)`);
     }
   }
@@ -124,25 +126,23 @@ try {
     if (!cacheDir || files.length || retrieving || crushing || check || diff || audit ||
         stats || json || preset || maxChars !== undefined || threshold !== undefined ||
         args.some(arg => arg.startsWith("--level")))
-      throw new Error("Usage: ja-token-trim --clear-cache --cache-dir DIR");
+      usage("Usage: ja-token-trim --clear-cache --cache-dir DIR");
     diskCache.clear(cacheDir);
     return;
   }
   if (preset && (retrieving || crushing)) {
-    console.error("--preset requires prompt compression");
-    process.exitCode = 2;
-    return;
+    usage("--preset requires prompt compression");
   }
   if (threshold !== undefined && !check)
-    throw new Error("--threshold requires --check and a percentage from 0 to 100");
+    usage("--threshold requires --check and a percentage from 0 to 100");
   if ((check || diff) && (crushing || retrieving) || diff && (json || audit || stats))
-    throw new Error("--check and --diff require prompt compression, and --diff is standalone");
+    usage("--check and --diff require prompt compression, and --diff is standalone");
   if (retrieving) {
-    if (files.length !== 1 || !cacheDir) throw new Error("Usage: ja-token-trim retrieve ID --cache-dir DIR");
+    if (files.length !== 1 || !cacheDir) usage("Usage: ja-token-trim retrieve ID --cache-dir DIR");
     process.stdout.write(diskCache(cacheDir,files[0]));
-  } else if (maxChars !== undefined && !crushing) throw new Error("--max-chars requires --crush");
+  } else if (maxChars !== undefined && !crushing) usage("--max-chars requires --crush");
   else main((files.length ? files : [0]).map(readInput));
 } catch (error) {
   console.error(`ja-token-trim: ${error.message}`);
-  process.exitCode = check || diff || threshold !== undefined ? 2 : 1;
+  process.exitCode = check || diff ? 2 : 1;
 }

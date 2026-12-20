@@ -7,6 +7,13 @@ const { compress } = require("../src/compress.js");
 // Each row must actually shrink, so an unchanged fallback cannot pass.
 // Use alternatives only for equivalent forms (e.g. しません → しない).
 const cases = {
+  ambiguous: [
+    ["すみません、次の駅でおります。", ["次の駅でおります"]],
+    ["あの、ここでおります。", ["ここでおります"]],
+    ["お手数ですが、目的地について、連絡してください。", ["目的地について、"]],
+    ["あの、まだ守備位置についてはダメです。", ["守備位置についてはダメ"]],
+    ["すみません、持ち場について、待機してください。", ["持ち場について、"]],
+  ],
   negation: [
     ["お手数ですが、添付を開かないでください。", ["添付を開かないで"]],
     ["まず最初に、未配信の通知は消さないようにしてください。", ["未配信の通知は消さない"]],

@@ -5,19 +5,19 @@
   "use strict";
 
   // メール候補を同じ単語の各文字から再試行しない。
-  var PROTECT_RE = /^(?: {4}|\t)[^\r\n]*|^ {0,3}~{3,}|`+|https?:\/\/[^\s「」『』"“”`]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[「」『』"“”]/gim;
+  var PROTECT_RE = /^([ \t]*(?:(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))[ \t]*)*)(~{3,}|`{3,})|^(?: {4}|\t)[^\r\n]*|`+|https?:\/\/[^\s「」『』"“”`]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[「」『』"“”]/gim;
 
   // Opening delimiter has already been consumed. Scan each run only once.
-  function codeEnd(text, offset, delimiter) {
-    // A fenced block can contain delimiter strings inside code lines.
-    var fenced = delimiter.length >= 3 && /(?:^|[\r\n]) {0,3}$/.test(
-      text.slice(Math.max(0, offset - delimiter.length - 4), offset - delimiter.length));
-    if (fenced) {
-      var close = delimiter[0] === "~" ? /^ {0,3}(~+)[ \t]*$/gm : /^ {0,3}(`+)[ \t]*$/gm;
+  function codeEnd(text, offset, delimiter, prefix) {
+    if (prefix !== undefined) {
+      // A closing fence must be at the same blockquote depth.
+      var depth = prefix.split(">").length;
+      var close = /^ {0,3}$/.test(prefix) ? /^( {0,3})(~+|`+)[ \t]*$/gm : /^([ \t>]*)(~+|`+)[ \t]*$/gm;
       close.lastIndex = offset;
       var line;
       while ((line = close.exec(text))) {
-        if (line[1].length >= delimiter.length) return close.lastIndex;
+        if (line[2][0] === delimiter[0] && line[2].length >= delimiter.length &&
+            line[1].split(">").length === depth) return close.lastIndex;
       }
       return text.length;
     }
@@ -62,15 +62,15 @@
     var re = new RegExp(PROTECT_RE), match;
     while ((match = re.exec(text))) {
       var token = match[0];
-      if (/^(?:`| {0,3}~)/.test(token)) {
-        re.lastIndex = codeEnd(text, re.lastIndex, token.trim());
+      if (match[2] || token[0] === "`") {
+        re.lastIndex = codeEnd(text, re.lastIndex, match[2] || token, match[1]);
       }
       if (token === '"' && text[match.index - 1] === "\\") {
         var slash = match.index;
         while (text[slash - 1] === "\\") slash--;
         if ((match.index - slash) % 2) continue;
       }
-      if (/^(?: {4}|\t)/.test(token)) {
+      if (!match[2] && /^(?: {4}|\t)/.test(token)) {
         if (!quotes.length) protect(match.index, re.lastIndex);
         // Ignore delimiters inside string literals in indented code.
         var literal = "";
@@ -201,7 +201,7 @@
     [/あらかじめ事前に|事前にあらかじめ/g, "事前に"],
     // Only known サ変 nouns take します here (見させて → 見します is invalid).
     [new RegExp("(" + ACTION + "|質問|調査|作成)させていただき(ます|ました)", "g"), "$1し$2"],
-    [/([てで])おります/g, "$1います"],
+    [/(て|(?:読|頼|進|済|含|組|込|選|学|呼|遊|望|住)んで|(?:急|泳|継|注)いで)おります/g, "$1います"],
     [/でございます/g, "です"],
     [/いたします/g, "します"],
     [/いたしました/g, "しました"],
@@ -228,6 +228,8 @@
     [/([るい])という状況です/g, "$1状況です"],
   ];
 
+  // について can also mean arriving or taking up a position.
+  var topic = "(結果|契約案|宛名|対策|議事録|サービス|条項|物価|仕様|予算|計画|課題|内容|方法|制度|費用|方針|作成|距離|画像|時期|用語|広告費|回答|変更|手順|条件|原因|影響|詳細|問題|料金|価格)について";
   var BALANCED = [
     [/^(?:お疲れさま|お疲れ様)です。/gm, ""],
     // Only use を for transitive actions. Keep passive subjects separate.
@@ -251,7 +253,7 @@
     [/([一-龯ァ-ヶー]{2})についても(?=教えて|説明して)/g, "$1も"],
     [/([一-龯ァ-ヶー]{2})を、(?=[一-龯ぁ-んァ-ヶ])/g, "$1を"],
     [/([一-龯ァ-ヶー]{2})は、(?=[一-龯ァ-ヶ])/g, "$1は"],
-    [/([一-龯ァ-ヶー]{2})(?<!駅|港|宅|校|家|店)について、(?!(?:詳しく)?(?:教えて|説明して))/g, "$1に関し、"],
+    [new RegExp(topic + "、(?!(?:詳しく)?(?:教えて|説明して))", "g"), "$1に関し、"],
     [/(色|味|金|言葉|時間|人|気)使いについては、/g, "$1使いは、"],
     [/ばよいのか、/g, "ばよいか、"],
     // Compact predicate and purpose clauses.
@@ -280,7 +282,7 @@
     [/(?<![一-龯])使用されている/g, "使われている"],
     [/(?<![一-龯])使用して(?=。|$)/g, "使って"],
     // ついて can mean following someone or arriving at a destination.
-    [/([一-龯ァ-ヶー]{2})については(?=、|[ \t一-龯ァ-ヶ])(?!駄目|行け|成ら)/g, "$1は"],
+    [new RegExp(topic + "は(?=、|[ \\t一-龯ァ-ヶ])(?!駄目|ダメ|行け|成ら)", "g"), "$1は"],
     [/について、?(詳しく)?教えて/g, "を$1教えて"],
     [/(?<!私|彼|彼女|あなた|先生|さん)について、?(詳しく)?説明して/g, "を$1説明して"],
     [/その代わりとして/g, "代わりに"],
@@ -440,7 +442,8 @@
   // トークン数の概算（日本語: 約1.4文字/token、英数: 約4文字/token を基準にした推定）
   function estimateTokens(text) {
     text = String(text);
-    var ja = (text.match(/[ぁ-んァ-ヶ一-龯ー]/g) || []).length;
+    var ja = 0, japanese = /[ぁ-んァ-ヶ一-龯ー]/g;
+    while (japanese.test(text)) ja++;
     var rest = text.length - ja;
     return Math.round(ja / 1.4 + rest / 4);
   }

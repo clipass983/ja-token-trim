@@ -1,6 +1,21 @@
 // node compress.test.js
 const assert = require("assert");
 const { compress, estimateTokens } = require("../src/compress.js");
+for (const text of ["", "あぁんァヶ一龯ー😀abc", "日本語".repeat(100000),
+  Array.from({length: 65536}, (_, i) => String.fromCharCode(i)).join("")]) {
+  const ja = (text.match(/[ぁ-んァ-ヶ一-龯ー]/g) || []).length;
+  assert.strictEqual(estimateTokens(text), Math.round(ja / 1.4 + (text.length - ja) / 4));
+}
+assert.strictEqual(compress("読んでおります。", "light"), "読んでいます。");
+assert.strictEqual(compress("次の駅でおります。", "light"), "次の駅でおります。");
+for (const fence of ["~~~", "```"]) {
+  for (const [open, body] of [["> ", "> "], ["> > ", ">> "], ["- ", "  "], ["> 1. - ", ">      "]]) {
+    const code = open + fence + "js\n" + body + "const s = '可能であれば';";
+    const closed = code + "\n" + body + fence;
+    assert.strictEqual(compress(code), code);
+    assert.strictEqual(compress(closed + "\n可能であれば"), closed + "\n可能なら");
+  }
+}
 const samples = require("../benchmark/samples.json");
 // Two independent examples per balanced rewrite, including upstream polite forms.
 for (const [input, expected] of [
@@ -336,6 +351,17 @@ for (const {text} of samples) {
     compress(greeting));
   assert.strictEqual(compress(greeting, "balanced", { preset: "email", protectWords: ["ご確認ください"] }), "ご確認ください。");
 
+  assert.strictEqual(cli("", "--max-chars", "80").status, 2);
+  for (const marker of ["\uFFFD", "\uE000", "\uE003"]) {
+    const input = "可能であれば" + marker;
+    assert.strictEqual(compress(input), input);
+    const report = cli(input, "--check", "--json");
+    assert.strictEqual(report.status, 2);
+    const [row] = JSON.parse(report.stdout);
+    assert.strictEqual(row.skipped, true);
+    assert.strictEqual(row.reason, "U+" + marker.charCodeAt(0).toString(16).toUpperCase());
+  }
+  assert.match(cli("\uFFFD", "--check").stdout, /skipped .*U\+FFFD/);
   assert.strictEqual(cli("", "--check").status, 0);
   assert.strictEqual(cli("unchanged", "--check").status, 0);
   assert.strictEqual(cli("Please run now", "--check", "--threshold", "50").status, 0);
@@ -350,6 +376,9 @@ for (const {text} of samples) {
   const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "trim-check-"));
   try {
     const a = dir + "/CLAUDE.md", b = dir + "/AGENTS.md";
+    fs.writeFileSync(a, "alpha");
+    fs.writeFileSync(b, "beta");
+    assert.strictEqual(cli("", "--crush", "--max-chars", "80", a, b).stdout, "alpha\nbeta");
     fs.writeFileSync(a, "unchanged");
     fs.writeFileSync(b, "Please run now");
     const result = cli("", "--check", a, b);

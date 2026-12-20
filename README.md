@@ -97,6 +97,8 @@ Both functions accept `preset` as a default for `protectWords`. Explicit `protec
 
 `--check` reports estimated token savings per file or for stdin when no files are given. It never rewrites files. The threshold accepts 0–100 percent (default 0). Exit 1 if any unrounded saving strictly exceeds the threshold, 0 otherwise, or 2 for usage or I/O errors. Use `--json` for structured reports. Both review modes require UTF-8 prompt text without NUL bytes. Each level and threshold must be valid. `--diff` exits 0 on success and 2 on errors. It cannot be combined with `--check`, `--audit`, `--stats` or `--json`.
 
+The library returns the original prompt unchanged if it contains NUL, U+FFFD or U+E000–U+E003. For the latter two cases, `--check` marks the file as skipped and exits 2 even if another file exceeds the threshold. JSON includes `"skipped": true` and a `reason` with the code point. The CLI rejects NUL at input.
+
 ## MCP server
 
 ```bash
@@ -119,6 +121,8 @@ const excerpt = retrieve(result.id, { start: 1, end: 20 });
 The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `truncated`. Set `kind` to override detection with `csv`, `tsv`, `diff`, `stack`, `json`, `log`, `grep`, `files`, `code`, `table` or `prose`. JSON includes top-level strings, numbers, booleans and null. Binary patch markers count as diffs. Ambiguous numeric colon components in grep paths can limit grouping. The level applies to prose. MCP tool `crush_context` accepts `{text, kind?, level?, maxChars?}` and returns the result as JSON text. Call `retrieve_original` with `{id, range?: {start, end}}` in the same server. Lines are 1-based and inclusive.
 
 The library and MCP server each keep a process-local LRU of up to 200 originals and 50 MiB of UTF-16 payload. Larger inputs are rejected. A miss returns `undefined` in the library or an MCP error. Keep a trusted server per session since anyone with access and an ID can read the original.
+
+Each MCP request line is limited to 4,194,304 UTF-16 code units including JSON syntax and escapes. This limit is separate from the 50 MiB cache. Split large requests or use the CLI or library directly within the cache limit.
 
 Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-trim --crush`. Stats go to stderr. By default the CLI cache disappears on exit.
 

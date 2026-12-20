@@ -15,3 +15,9 @@ jobs:
       - run: npm run test:types
       - run: npm test
       - run: npm run benchmark
+      - name: Realistic prompts and crush retention
+        if: matrix.node == 24
+        run: |
+          npm run benchmark:realistic
+          npm run benchmark:crush
+          npm run benchmark:crush:realistic
