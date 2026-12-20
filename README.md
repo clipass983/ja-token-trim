@@ -35,10 +35,10 @@ An earlier tiktoken measurement (o200k) on a previous rule set gave -16.9% at ba
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
 | light | 6817 -> 6412 | -5.9% | ~4002 -> ~3718 | -7.1% |
-| balanced | 6817 -> 6258 | -8.2% | ~4002 -> ~3607 | -9.9% |
-| max | 6817 -> 6122 | -10.2% | ~4002 -> ~3550 | -11.3% |
+| balanced | 6817 -> 6168 | -9.5% | ~4002 -> ~3542 | -11.5% |
+| max | 6817 -> 6040 | -11.4% | ~4002 -> ~3492 | -12.7% |
 
-At `balanced`, the email thread shrank by 14.3% and the code review by 4.1%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
+At `balanced`, the email thread shrank by 19.1% and the code review by 4.7%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
 ## Install / CLI
 

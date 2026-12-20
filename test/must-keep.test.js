@@ -137,6 +137,36 @@ function contains(text, item) {
 }
 
 const levels = ["light", "balanced", "max"];
+// Keep the entire near miss. The independent preface exercises compression at every level.
+cases.politeBoundaries = [
+  "ご協力ありがとうございましたとは言わない",
+  "次の駅でおりません。乗り過ごし禁止",
+  "2人ともお疲れ様ですが休めない",
+  "予約をお願いできるでしょうかどうかは不明",
+  "ご参加いただくことは可能でしょうかどうか断定禁止",
+  "2枚ご提示くださいませんでした",
+  "開かないようにお願いしません",
+  "3日間届いておりませんでした",
+  "異議がございましたら中止",
+  "禁止とのことでしたら従う",
+  "中止という報告がなかった",
+  "保存することはできませんでした",
+  "扉を開けることができなくならない",
+  "2社の比較をしましたところ、不一致",
+  "決まりましたら必ず2人に連絡",
+  "一致しない場合のみ拒否",
+  "読んでしまいましたら返却禁止",
+  "試してみましたが失敗",
+  "2人が待っていない場合",
+  "更新しますかどうかは未定",
+  "利用できるようにしません",
+  "不要なようなら操作禁止",
+  "到着したところではない",
+  "3人でしたらば追加禁止",
+  "ご注文いただきました件数は2件",
+  "10秒かかりますが停止禁止",
+  "2回でも構いませんか",
+].map(fragment => ["お手数ですが、" + fragment + "。", [fragment]]);
 let count = 0, passed = 0;
 for (const [group, rows] of Object.entries(cases)) {
   for (const [index, [input, keep]] of rows.entries()) {
