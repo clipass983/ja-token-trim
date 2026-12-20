@@ -1,5 +1,7 @@
 # ja-token-trim
 
+[日本語](README.ja.md)
+
 **[Live demo](https://clipass983.github.io/ja-token-trim/)** — try it in your browser.
 
 Deterministic Japanese prompt compression for LLMs. No API key, no model call, no network — a rule engine that strips keigo (honorifics), cushion phrases, filler and redundant constructions from Japanese text while protecting code blocks, inline code, URLs, email addresses and 「quoted text」.
