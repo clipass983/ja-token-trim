@@ -11,7 +11,6 @@
     "src",
     "bin",
     "mcp",
-    "benchmark",
     "examples",
     "README.md",
     "README.ja.md",
@@ -33,7 +32,7 @@
   "name": "ja-token-trim",
   "scripts": {
     "benchmark": "node benchmark/run.js",
-    "test": "node test/compress.test.js && node test/crush.test.js && node test/must-keep.test.js",
+    "test": "node test/compress.test.js && node test/crush.test.js && node test/must-keep.test.js && node test/packaging.test.mjs",
     "benchmark:realistic": "node benchmark/realistic-run.js",
     "benchmark:crush": "node benchmark/crush-run.js"
   },
@@ -42,10 +41,22 @@
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
+      "import": "./src/index.mjs",
+      "require": "./src/compress.js",
       "default": "./src/compress.js"
     },
-    "./crush": "./src/crush.js",
-    "./src/compress": "./src/compress.js",
-    "./*": "./*"
-  }
+    "./crush": {
+      "types": "./src/crush.d.ts",
+      "import": "./src/crush.mjs",
+      "require": "./src/crush.js",
+      "default": "./src/crush.js"
+    },
+    "./src/compress": "./src/compress.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clipass983/ja-token-trim.git"
+  },
+  "homepage": "https://github.com/clipass983/ja-token-trim#readme",
+  "author": "clipasu"
 }

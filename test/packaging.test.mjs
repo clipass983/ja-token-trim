@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { compress, estimateTokens } from "ja-token-trim";
+import { crush, retrieve } from "ja-token-trim/crush";
+
+const require = createRequire(import.meta.url);
+const pkg = require("../package.json");
+for (const [path, named] of [
+  [".", { compress, estimateTokens }],
+  ["./crush", { crush, retrieve }],
+]) {
+  const specifier = pkg.name + path.slice(1);
+  const api = require(specifier);
+  const esm = await import(specifier);
+  assert.equal(esm.default, api);
+  assert.deepEqual(named, api);
+  const declarations = readFileSync(new URL("../" + pkg.exports[path].types, import.meta.url), "utf8");
+  const functions = Array.from(declarations.matchAll(/export declare function (\w+)/g), m => m[1]);
+  assert.deepEqual(functions.sort(), Object.keys(api).sort());
+  for (const fn of Object.values(api)) assert.equal(typeof fn, "function");
+}
+assert.equal(require("ja-token-trim/src/compress").compress, compress);
+assert.throws(() => require("ja-token-trim/bin/cache.js"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+const original = "one\ntwo";
+const { id } = crush(original);
+assert.equal(require("ja-token-trim/crush").retrieve(id, { start: 2, end: 2 }), "two");
+console.log("Package exports, shared cache and declaration names passed");

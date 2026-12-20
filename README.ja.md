@@ -16,6 +16,8 @@
 
 ## ベンチマーク（正直な数字）
 
+ベンチマーク用のスクリプトとデータは npm パッケージに含まれません。各コマンドはクローンしたリポジトリのルートで実行してください。
+
 ### 短いプロンプト
 
 `npm run benchmark` で、丁寧な依頼表現が多い日本語プロンプト12件を対象に `compress()` の削減率を測定できます。
@@ -48,6 +50,15 @@ cat CLAUDE.md | npx ja-token-trim --stats
 npx ja-token-trim --audit CLAUDE.md AGENTS.md   # 書き換えず削減見込みだけ表示
 npx -y ja-token-trim-mcp                        # MCPサーバー
 ```
+
+ES modules (Node.js 18+)
+
+```js
+import { compress, estimateTokens } from "ja-token-trim";
+import { crush, retrieve } from "ja-token-trim/crush";
+```
+
+CommonJS
 
 ```js
 const { compress } = require("ja-token-trim");

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added named ES module imports and explicit type mappings for the root and `/crush`. CommonJS and `/src/compress` remain available. Removing the wildcard blocks other deep imports.
+- Excluded benchmark scripts and datasets from the npm package.
+
 - Improved crush previews for unified diffs, variable log records, JSON arrays and long output. The 12 synthetic traces now shrink by 81.5% overall, up from 79.2%.
 
 - Realistic-corpus compression improved: balanced 8.2% -> 9.5%, max 10.2% -> 11.4% chars (light unchanged 5.9%). New meaning-safe rewrites for greetings, polite requests, reported speech and aspect forms. Must-keep suite grew to 127 cases x 3 levels = 381/381. Analysis: ~13% is the destructive ceiling for rule families on this corpus; -15% would require contextual rewriting.

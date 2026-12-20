@@ -16,6 +16,8 @@ Japanese is token-expensive: polite, redundant phrasing burns context and rate-l
 
 ## Benchmark (honest numbers)
 
+Run all benchmark commands from the root of a git clone. The npm package excludes benchmark scripts and datasets.
+
 ### Short prompts
 
 `npm run benchmark` measures `compress()` on 12 short Japanese prompts with frequent polite requests.
@@ -51,6 +53,15 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # report savings, don't rewrite
 Levels: `light` (cushion phrases + polite request shortening), `balanced` (+ redundancy, sentence-final politeness), `max` (+ particle dropping; most aggressive).
 
 ## Library
+
+ES modules (Node.js 18+)
+
+```js
+import { compress, estimateTokens } from "ja-token-trim";
+import { crush, retrieve } from "ja-token-trim/crush";
+```
+
+CommonJS
 
 ```js
 const { compress, estimateTokens } = require("ja-token-trim");
