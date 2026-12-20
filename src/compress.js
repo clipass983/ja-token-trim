@@ -78,9 +78,10 @@
   }
 
   // 辞書の連鎖展開で巨大な文字列を生成しない。上限超過時は原文を維持。
-  function restore(work, spans, dict, original) {
+  function restore(work, spans, dict, original, masked, changes) {
     var limit = Math.max(65536, original.length * 4);
-    var parts = work.split(/(\uE000\d+\uE001)/);
+    var marker = /(\uE000\d+\uE001)/;
+    var parts = work.split(marker);
     var size = 0;
     for (var i = 0; i < parts.length; i++) {
       if (i % 2) {
@@ -97,7 +98,31 @@
       if (size > limit) return original;
     }
     var result = parts.join("");
-    return result.length < original.length && result.trim() ? result : original;
+    if (result.length >= original.length || !result.trim()) return original;
+    if (changes) {
+      var source = masked.split(marker);
+      var index = 0;
+      for (var j = 0; j < parts.length; j++) {
+        if (j % 2) index += parts[j].length;
+        else {
+          if (source[j] !== parts[j]) recordChanges(source[j], parts[j], index, changes);
+          index += source[j].length;
+        }
+      }
+    }
+    return result;
+  }
+
+  function recordChanges(before, after, index, changes) {
+    var lines = before.split("\n"), output = after.split("\n");
+    if (lines.length !== output.length) {
+      changes.push({ before, after, index });
+      return;
+    }
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i] !== output[i]) changes.push({ before: lines[i], after: output[i], index });
+      index += lines[i].length + 1;
+    }
   }
 
   // [正規表現, 置換] 上から順に適用。長い表現を先に置く。
@@ -333,13 +358,30 @@
     [/\bat this point in time\b/gi, "now"],
   ];
 
+  var chat = ["ありがとうございます", "よろしくお願いします"];
+  var email = chat.concat(["お疲れ様です", "お疲れさまです", "よろしくお願いいたします", "よろしくお願い申し上げます", "ご確認ください"]);
+
   function compress(text, level, options) {
+    return run(String(text), level, options);
+  }
+
+  function compressWithDiff(original, level, options) {
+    original = String(original);
+    var changes = [];
+    var text = run(original, level, options, changes);
+    var tokensBefore = estimateTokens(original), tokensAfter = estimateTokens(text);
+    return { original, text, changes, stats: {
+      charsBefore: original.length, charsAfter: text.length, tokensBefore, tokensAfter,
+      ratio: tokensBefore ? (tokensBefore - tokensAfter) / tokensBefore : 0
+    } };
+  }
+
+  function run(text, level, options, changes) {
     if (level !== "light" && level !== "max") level = "balanced";
     options = options || {};
-    text = String(text);
     if (/[\0\uFFFD\uE000-\uE003]/.test(text)) return text;
     var protectedSpans = [];
-    var words = options.protectWords || [];
+    var words = options.protectWords || (options.preset === "email" ? email : options.preset === "chat" ? chat : []);
     var dict = options.customDict || [];
     if (!text || !Array.isArray(words) || !Array.isArray(dict) ||
         text.length * (words.length + dict.length) > 50000000 ||
@@ -354,7 +396,7 @@
     if (level === "max") work = applyRules(work, MAX);
     // Preserve indentation, hard breaks and repeated steps in structured input.
     if (!work.trim()) return text;
-    return restore(work, protectedSpans, dict, text);
+    return restore(work, protectedSpans, dict, text, masked, changes);
   }
 
   // トークン数の概算（日本語: 約1.4文字/token、英数: 約4文字/token を基準にした推定）
@@ -365,7 +407,7 @@
     return Math.round(ja / 1.4 + rest / 4);
   }
 
-  var api = { compress: compress, estimateTokens: estimateTokens };
+  var api = { compress, compressWithDiff, estimateTokens };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.JaTokenTrim = api;
 })(typeof self !== "undefined" ? self : this);

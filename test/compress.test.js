@@ -279,4 +279,61 @@ for (const {text} of samples) {
     }
   }
 }
+{
+  const { compressWithDiff } = require("ja-token-trim");
+  for (const input of ["", "unchanged", "ご確認ください。\0"]) {
+    const result = compressWithDiff(input);
+    assert.deepStrictEqual(result.changes, []);
+    assert.strictEqual(result.stats.ratio, 0);
+    assert.strictEqual(result.text, input);
+  }
+  assert.deepStrictEqual(compressWithDiff("Please run now").stats,
+    { charsBefore: 14, charsAfter: 7, tokensBefore: 4, tokensAfter: 2, ratio: 0.5 });
+  const input = "😀ご確認ください。\r\n`ご確認ください`ご確認ください。固定語longword";
+  const options = { protectWords: ["固定語"], customDict: [["longword", "a\nb"]] };
+  for (const level of ["light", "balanced", "max"]) {
+    const result = compressWithDiff(input, level, options);
+    assert.strictEqual(result.original, input);
+    assert.strictEqual(result.text, compress(input, level, options));
+    assert.strictEqual(result.changes.length, 3);
+    let replay = input;
+    for (const { before, after, index } of result.changes.slice().reverse()) {
+      assert(!/固定語|`/.test(before + after));
+      assert.strictEqual(replay.slice(index, index + before.length), before);
+      replay = replay.slice(0, index) + after + replay.slice(index + before.length);
+    }
+    assert.strictEqual(replay, result.text);
+  }
+  assert.deepStrictEqual(compressWithDiff("abc", "light", { customDict: [["abc", "longer"]] }).changes, []);
+  const greeting = "ご確認ください。ありがとうございます。よろしくお願いします。";
+  assert.strictEqual(compress(greeting, "balanced", { preset: "chat" }), "確認して。ありがとうございます。よろしくお願いします。");
+  assert.strictEqual(compress(greeting, "balanced", { preset: "email" }), greeting);
+  assert.strictEqual(compressWithDiff(greeting, "balanced", { preset: "email", protectWords: [] }).text,
+    compress(greeting));
+  assert.strictEqual(compress(greeting, "balanced", { preset: "email", protectWords: ["ご確認ください"] }), "ご確認ください。");
+
+  assert.strictEqual(cli("", "--check").status, 0);
+  assert.strictEqual(cli("unchanged", "--check").status, 0);
+  assert.strictEqual(cli("Please run now", "--check", "--threshold", "50").status, 0);
+  assert.strictEqual(cli("Please run now", "--check", "--threshold=49.99").status, 1);
+  for (const value of ["-1", "101", "NaN", ""]) assert.strictEqual(cli("", "--check", "--threshold", value).status, 2);
+  assert.strictEqual(cli("", "--check", "--threshold").status, 2);
+  assert.strictEqual(cli("", "--check", __filename + ".missing").status, 2);
+  assert.strictEqual(cli("", "--check", "--crush").status, 2);
+  assert.match(cli("Please run now", "--diff").stdout, /@@ offset 0 @@\n-Please run now\n\+run now/);
+  assert.strictEqual(cli("unchanged", "--diff").stdout, "");
+  const fs = require("node:fs");
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "trim-check-"));
+  try {
+    const a = dir + "/CLAUDE.md", b = dir + "/AGENTS.md";
+    fs.writeFileSync(a, "unchanged");
+    fs.writeFileSync(b, "Please run now");
+    const result = cli("", "--check", a, b);
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stdout, /CLAUDE.md: .*0\.0%.*\n.*AGENTS.md: .*50\.0%/);
+    assert.strictEqual(fs.readFileSync(b, "utf8"), "Please run now");
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+}
 console.log("all tests passed");

@@ -1,5 +1,7 @@
 export type Level = "light" | "balanced" | "max";
 export interface CompressOptions {
+  /** Explicit protectWords replaces preset defaults. */
+  preset?: "email" | "chat";
   /** Words/phrases that must never be rewritten. */
   protectWords?: readonly string[];
   /** [from, to] replacement pairs applied outside protected spans. */
@@ -9,3 +11,17 @@ export interface CompressOptions {
 export declare function compress(text: string, level?: Level, options?: CompressOptions): string;
 /** Approximate token count, independent of any model tokenizer. */
 export declare function estimateTokens(text: string): number;
+/** Segment edits in original UTF-16 offsets. Apply last to first. */
+export declare function compressWithDiff(text: string, level?: Level, options?: CompressOptions): {
+  original: string;
+  text: string;
+  changes: Array<{ before: string; after: string; index: number }>;
+  stats: {
+    charsBefore: number;
+    charsAfter: number;
+    tokensBefore: number;
+    tokensAfter: number;
+    /** Fraction of estimated tokens saved, zero for a zero baseline. */
+    ratio: number;
+  };
+};

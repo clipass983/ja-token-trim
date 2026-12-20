@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added `compressWithDiff` and CLI `--diff` for reviewing segment edits, plus `chat` and `email` protection presets.
+- Added read-only CI checks with `--check --threshold N` for per-file estimated token savings.
 - Added named ES module imports and explicit type mappings for the root and `/crush`. CommonJS and `/src/compress` remain available. Removing the wildcard blocks other deep imports.
 - Excluded benchmark scripts and datasets from the npm package.
 

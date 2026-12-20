@@ -7,11 +7,12 @@
 //   ja-token-trim --json --level max prompt.txt
 "use strict";
 const fs = require("fs");
-const { compress, estimateTokens } = require("../src/compress.js");
+const { compress, compressWithDiff, estimateTokens } = require("../src/compress.js");
 
 const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
 let crushing = false, level = "balanced", stats = false, audit = false, json = false;
+let check = false, diff = false, threshold;
 const files = [];
 const diskCache = require("./cache");
 let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars;
@@ -26,10 +27,16 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--max-chars") maxChars = Number(args[++i]);
   else if (a === "--crush") crushing = true;
   else if (a === "--stats") stats = true;
+  else if (a === "--check") check = audit = true;
+  else if (a === "--diff") diff = true;
+  else if (a === "--threshold" || a.startsWith("--threshold=")) {
+    const value = a === "--threshold" ? args[++i] : a.slice(12);
+    threshold = /^(?:\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : NaN;
+  }
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--stats] [--audit] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% estimated token savings (default 0), 2 on errors. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR");
     process.exit(0);
   } else files.push(a);
 }
@@ -49,7 +56,19 @@ function report(name, text) {
 }
 
 function main(inputs) {
+  if (diff) {
+    for (const [name, text] of inputs) {
+      const { changes } = compressWithDiff(text, level);
+      if (changes.length) console.log(`--- ${name}\n+++ ${name} (compressed)`);
+      for (const { before, after, index } of changes) {
+        console.log(`@@ offset ${index} @@\n-${before}\n+${after}`);
+      }
+    }
+    return;
+  }
   const results = inputs.map(([name, text]) => report(name, text));
+  if (check && results.some(({ before, after }) =>
+    before && 100 * (before - after) / before > (threshold ?? 0))) process.exitCode = 1;
   if (json) {
     console.log(JSON.stringify(results.map(({ out, ...r }) => ({ ...r, level, output: audit ? undefined : out })), null, 2));
     return;
@@ -74,6 +93,10 @@ function readInput(file) {
 }
 
 try {
+  if (threshold !== undefined && (!check || !(threshold >= 0 && threshold <= 100)))
+    throw new Error("--threshold requires --check and a percentage from 0 to 100");
+  if ((check || diff) && (crushing || retrieving) || diff && (json || audit || stats))
+    throw new Error("--check and --diff require prompt compression, and --diff is standalone");
   if (cacheDir === "") throw new Error("Expected a cache directory");
   if (retrieving) {
     if (files.length !== 1 || !cacheDir) throw new Error("Usage: ja-token-trim retrieve ID --cache-dir DIR");
@@ -82,5 +105,5 @@ try {
   else main((files.length ? files : [0]).map(readInput));
 } catch (error) {
   console.error(`ja-token-trim: ${error.message}`);
-  process.exitCode = 1;
+  process.exitCode = check || diff || threshold !== undefined ? 2 : 1;
 }

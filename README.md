@@ -74,6 +74,29 @@ compress(text, "balanced", {
 
 The library defaults to `balanced` for unknown levels. The CLI and MCP tool reject invalid levels. The CLI expects UTF-8 text without NUL bytes. All levels preserve repeated steps and Markdown whitespace.
 
+## Review changes and check CI limits
+
+```js
+const { compressWithDiff } = require("ja-token-trim")
+const result = compressWithDiff("ご確認ください。ありがとうございます。", "balanced", { preset: "chat" })
+```
+
+```sh
+ja-token-trim --diff CLAUDE.md
+ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
+```
+
+CommonJS, ESM and TypeScript expose `compressWithDiff(text, level?, options?)` with the same arguments as `compress`. It returns `{ original, text, changes, stats }`. Each edit holds `{ before, after, index }` for a changed line fragment between protected spans. If the line count changes, the edit covers the whole unprotected segment. Apply edits from last to first at original UTF-16 offsets. Unchanged input yields an empty list. The CLI shows these segments with `-` and `+` lines.
+
+`stats` includes UTF-16 lengths `charsBefore` and `charsAfter`, estimates `tokensBefore` and `tokensAfter`, and `ratio`, the fraction of estimated tokens saved (0 for a zero baseline).
+
+Both functions accept `preset` as a default for `protectWords`. Explicit `protectWords`, including `[]`, replaces the list. Level and dictionary settings are independent.
+
+- `chat` protects ありがとうございます and よろしくお願いします.
+- `email` also protects お疲れ様です, お疲れさまです, よろしくお願いいたします, よろしくお願い申し上げます and ご確認ください.
+
+`--check` reports estimated token savings per file or for stdin when no files are given. It never rewrites files. The threshold accepts 0–100 percent (default 0). Exit 1 if any unrounded saving strictly exceeds the threshold, 0 otherwise, or 2 for usage or I/O errors. Use `--json` for structured reports. Both review modes are for prompt compression only.
+
 ## MCP server
 
 ```bash

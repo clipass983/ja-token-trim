@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { compress, estimateTokens } from "ja-token-trim";
+import { compress, compressWithDiff, estimateTokens } from "ja-token-trim";
 import { crush, retrieve } from "ja-token-trim/crush";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json");
 for (const [path, named] of [
-  [".", { compress, estimateTokens }],
+  [".", { compress, compressWithDiff, estimateTokens }],
   ["./crush", { crush, retrieve }],
 ]) {
   const specifier = pkg.name + path.slice(1);

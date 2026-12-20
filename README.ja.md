@@ -65,6 +65,29 @@ const { compress } = require("ja-token-trim");
 compress("ご確認いただけますと幸いです。", "balanced"); // "確認して。"
 ```
 
+## 変更点の確認と CI での検査
+
+```js
+const { compressWithDiff } = require("ja-token-trim")
+const result = compressWithDiff("ご確認ください。ありがとうございます。", "balanced", { preset: "chat" })
+```
+
+```sh
+ja-token-trim --diff CLAUDE.md
+ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
+```
+
+CommonJS・ESM・TypeScript で使える `compressWithDiff(text, level?, options?)` は、`compress` と同じ引数を取り、`{ original, text, changes, stats }` を返します。`changes` は保護範囲を除いた行ごとの差分 `{ before, after, index }` の配列です。行数が変わる場合は保護範囲で区切った区間全体を記録します。原文の UTF-16 位置 `index` に配列の末尾から順に適用できます。変更がなければ空配列です。`--diff` は変更前後を `-` と `+` で表示します。
+
+`stats` には UTF-16 単位の長さ `charsBefore`・`charsAfter`、推定トークン数 `tokensBefore`・`tokensAfter`、推定削減率 `ratio`（小数、元が 0 なら 0）が入ります。
+
+両関数で `preset` は `protectWords` の初期値を指定します。`[]` を含め、明示した配列が優先されます。レベルと辞書には影響しません。
+
+- `chat` は「ありがとうございます」「よろしくお願いします」を保護します。
+- `email` はさらに「お疲れ様です」「お疲れさまです」「よろしくお願いいたします」「よろしくお願い申し上げます」「ご確認ください」を保護します。
+
+`--check` はファイルごとに推定トークン削減率を表示し、書き換えません。ファイル指定がなければ標準入力を読みます。しきい値は 0～100%（既定 0%）です。丸め前の削減率が 1 件でもしきい値を超えると終了コード 1、すべてしきい値以下なら 0、引数や入出力のエラーは 2 です。`--json` も併用できます。`--check` と `--diff` はプロンプト圧縮専用です。
+
 ## エージェント向けの圧縮と原文取得
 
 人が書いたプロンプトには `compress()`、ログや検索結果などを短く表示し、必要な箇所を後から読み直す場合には `crush()` を使います。省略箇所には原文の ID を含む印が付きます。印を含めて短くならない場合は原文を返します。
