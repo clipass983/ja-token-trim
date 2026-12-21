@@ -17,6 +17,12 @@ const ranked = crush("progress 99%\n".repeat(100) + "details ".repeat(20) +
 assert.match(ranked,/app.js:42\nERROR bad\nMUST retry/);
 assert(!ranked.includes("WARN"));
 const errors = Array.from({length:200},(_,i) => "ERROR failure "+i).join("\n");
+const oversized = "MUST " + "x".repeat(1000);
+const overflow = run("../bin/cli", oversized, "--budget", "30");
+assert.equal(overflow.status, 0);
+assert.match(overflow.stdout, /overflow: omitted (1 error|E1)/);
+assert(estimateTokens(overflow.stdout) <= 30);
+assert.match(cli("--budget=1").stderr, /overflow/);
 const lost = crush(errors,{budget:50}).text;
 assert.equal(+lost.match(/omitted (\d+) error/)[1] + lost.split("\n").length-1, 200);
 assert.match(crush("FAIL x\n".repeat(100),{budget:40}).text, /duplicate error/);

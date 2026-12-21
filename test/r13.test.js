@@ -16,6 +16,11 @@ function invoke(args, status = 0) {
 }
 try {
   process.chdir(root);
+  process.env.JTT_EXPERIMENTAL_STATS = "1";
+  process.env.JTT_EXPERIMENTAL_INIT = "";
+  assert.match(invoke(["init","--client","generic","--write"],2).stderr,/Experimental/);
+  assert.deepEqual(fs.readdirSync(root), []);
+  process.env.JTT_EXPERIMENTAL_INIT = "1";
   process.env.JTT_STATS_DIR = root;
   process.env.JTT_NO_STATS = "0";
   console.log = () => {};

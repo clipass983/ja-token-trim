@@ -31,18 +31,24 @@ module.exports = function* select(text, lines, issue, budget, max, hint) {
   const groups = rank(lines, issue);
   const omitted = groups.map(g => g.length);
   const labels = ["error/must", "file/change", "warning/context", "text", "noise", "duplicate error/must"];
-  function marker(short) {
+  function marker(short, final = false) {
     const counts = omitted.map((n,i) => !n ? "" : short ? "EFWTDR"[i]+n : n+" "+labels[i]).filter(Boolean);
-    return "[omitted "+counts.join(" ")+ " "+hint+"]";
+    const important = omitted[0] || omitted[1] || omitted[2] || omitted[5];
+    const label = final && important ? "overflow: omitted" : "omitted";
+    return "["+label+" "+counts.join(" ")+ " "+hint+"]";
   }
   let short = false, mark = marker(false);
   if (mark.length > cap * 0.6 || (yield mark) > budget * 0.6) {
     short = true;
     mark = marker(true);
   }
+  function tooSmall() {
+    const message = "budget or character limit too small for " + marker(short, true);
+    return Object.assign(new RangeError(message), {code:"BUDGET_TOO_SMALL"});
+  }
   let remaining = budget - (yield mark);
   if (mark.length > cap || remaining < 0)
-    throw Object.assign(new RangeError("budget or character limit too small for " + mark), {code:"BUDGET_TOO_SMALL"});
+    throw tooSmall();
   let chars = cap - mark.length;
   const kept = [];
   for (const [r, group] of groups.entries()) {
@@ -62,9 +68,9 @@ module.exports = function* select(text, lines, issue, budget, max, hint) {
   // preview and remove lower priorities in batches if necessary.
   for (;;) {
     const rows = kept.map(([i]) => i).sort((a,b) => a-b).map(i => lines[i]);
-    const out = [...rows, marker(short)].join("\n");
+    const out = [...rows, marker(short, true)].join("\n");
     if (out.length <= cap && (yield out) <= budget) return out;
-    if (!kept.length) throw new RangeError("Unstable tokenizer for " + mark);
+    if (!kept.length) throw tooSmall();
     for (const [,r] of kept.splice(Math.floor(kept.length * 0.95))) omitted[r]++;
   }
 };

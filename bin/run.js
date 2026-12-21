@@ -81,7 +81,7 @@ async function capture(input, output, level, formatter, measure, budget) {
 
 module.exports = async function run(args, usage) {
   const split = args.indexOf("--");
-  const help = "Usage: jtt run [--budget N] [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]";
+  const help = "Usage: jtt run [--budget N] [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]\nExperimental: --budget N";
   if (split < 0 || !args[split + 1]) usage(help);
   let level = "balanced", stats = false, mode, budget, tokenizer, guard = false;
   for (let i = 0; i < split; i++) {

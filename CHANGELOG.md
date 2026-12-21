@@ -2,11 +2,18 @@
 
 ## Unreleased
 
+### Release scope and fixes
+
+- Deferred general availability of `jtt init` and `jtt stats`. They require separate opt-ins via `JTT_EXPERIMENTAL_INIT=1` and `JTT_EXPERIMENTAL_STATS=1`.
+- Fixed incorrect command formatting, CRLF handling, stdin and signal forwarding, and queued writes during lossless passthrough above 256 KiB. Added a Windows batch command guard.
+- Hardened MCP workspace and file checks, denied links and more sensitive names, and scoped retrieval IDs to the session.
+- Added Node 22 to cross-platform CI and an offline packed-install smoke test.
+
 ### CLI and project setup
 
 - Added the `jtt` alias and `run` command with separate bounded stdout/stderr previews, terminal passthrough and optional byte statistics.
 - Added preview-first `jtt init` with Claude Code and Cursor JSON merges, manual Codex and generic MCP snippets, marked agent instructions, backups and tracked uninstall.
-- Added local CLI reduction history with `jtt stats`, day and week filters, JSON, reset and separate tokenizer measurements and retrieval estimates. Recording defaults on. Set `JTT_NO_STATS=1` to opt out or `JTT_STATS_DIR` to change the directory.
+- Added local CLI reduction history with `jtt stats`, day and week filters, JSON, reset and separate tokenizer measurements and retrieval estimates. Recording defaults off. Set `JTT_NO_STATS=1` to opt out or `JTT_STATS_DIR` to change the directory.
 
 ### Japanese compression and token counts
 
@@ -19,7 +26,7 @@
 
 - Added command-aware Git, test, TypeScript, ESLint and numbered search previews, automatic report detection in `crush()`, and synthetic retention benchmarks (`npm run benchmark:formatters`).
 - Extended Cargo, Go and Git previews, added package-manager and bundler progress summaries and directory grouping for find and rg --files. Added `npm run benchmark:expanded` with optional o200k_base measurements, retention checks and a six-step session.
-- Added importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with counted omissions, optional measured CLI limits and simultaneous character caps.
+- Added experimental importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with explicit overflow warnings for omitted priority lines, optional measured CLI limits and simultaneous character caps.
 - Added workspace-scoped MCP file previews with numbered outlines, grouped literal search, supplied Git diff summaries and compression statistics. File access defaults to the server working directory with sensitive names and symlinks denied.
 
 ### Compatibility and contributions

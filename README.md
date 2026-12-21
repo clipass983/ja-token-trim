@@ -42,15 +42,21 @@ CLI / MCP / Node API
   └─ crush → detect format → preview + ID → retrieve original lines
 ```
 
-For Claude Code, preview `jtt init --client claude`. For Codex, preview `jtt init --client codex`. Review the files before adding `--write` and merge the Codex snippet manually. In either client, ask “Use `read_compressed_file` on README.md, then `retrieve_original` for lines 1–10 using its ID.” See [setup](#project-setup) and [MCP tools](#mcp-server).
+Use [MCP tools](#mcp-server) to preview a file with `read_compressed_file`, then pass its ID to `retrieve_original` for exact lines.
 
 ### Limits
 
-Rules save little on dense instructions. Even `max` saved only 10.9% of characters on our realistic prompts. Token estimates can differ from measured counts. Previews can omit details. `init` never compresses traffic automatically. Windows and live client integration remain unverified.
+Dense instructions leave little room for shortening. Token estimates can differ from measured counts. Previews can omit details. Native Windows and macOS remain unverified.
 
 ## Benchmark (honest numbers)
 
 Run all benchmark commands from the root of a git clone. The npm package excludes benchmark scripts and datasets.
+
+All Japanese prompt and instruction benchmarks below use synthetic or hand-written examples. At `balanced` with default settings, the [archived run](benchmark/japanese-after.tsv) saved **5.8% of o200k_base tokens** on 10 realistic Japanese prompts (4,603 → 4,335) and **2.1%** on three instruction docs (468 → 458). The later counts below give **5.5%** on those prompts (4,603 → 4,349).
+
+### Real command output
+
+Across nine real captures, previews reduced 33,037 characters to 9,699. Fetching 3,034 more characters recovered all 52 missed checks, leaving **61.5% net character savings**. Most savings came from `node --help`. Looking up every `rg` function match cost 995 more characters than reading that output in full.
 
 ### Short prompts
 
@@ -74,7 +80,7 @@ Token counts and savings are rough estimates. No model tokenizer was run.
 | balanced | 6817 -> 6199 | -9.1% | ~4002 -> ~3568 | -10.8% |
 | max | 6817 -> 6076 | -10.9% | ~4002 -> ~3518 | -12.1% |
 
-At `balanced`, the email thread shrank by 17.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
+At `balanced`, the email thread shrank in characters by 17.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
 ### Japanese instructions by corpus
 
@@ -137,17 +143,17 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # report savings, don't rewrite
 
 Levels: `light` (cushion phrases + polite request shortening), `balanced` (+ redundancy, sentence-final politeness), `max` (+ particle dropping; most aggressive).
 
-## Local reduction history
+### Experimental local history
 
 Run `jtt stats` for cumulative totals and rates by category. Add `--today` for the local calendar day or `--week` for today and the preceding six local dates. Combine either with `--json` for structured output. Use `jtt stats --reset` alone to delete the history.
 
-Recording is on by default, independent of the per-command `--stats` display. Set `JTT_NO_STATS=1` to stop recording. The CLI appends to `$XDG_CACHE_HOME/ja-token-trim/stats.jsonl` (fallback `~/.cache/ja-token-trim/stats.jsonl`). Set `JTT_STATS_DIR` to use another private directory. History persists until reset or cache removal. Write failures are ignored and malformed records skipped.
+History is off by default. Set `JTT_EXPERIMENTAL_STATS=1` for recording and for `jtt stats`. Per-command `--stats` works independently. Set `JTT_NO_STATS=1` to stop recording. The CLI appends to `$XDG_CACHE_HOME/ja-token-trim/stats.jsonl` (fallback `~/.cache/ja-token-trim/stats.jsonl`). Set `JTT_STATS_DIR` to use another private directory. History persists until reset or cache removal. Write failures are ignored and malformed records skipped.
 
 Each compression or crush input (including budgets) counts once. Captured `run` counts each nonempty UTF-8 stream without NUL up to 256 KiB separately, including unchanged output. Raw runs, audit, check, diff, library and MCP calls are excluded. Each successful CLI retrieval counts once and adds estimated tokens separately, without changing the reduction rate. Processing time excludes waiting for the child command.
 
 These are **tool-observed output reductions**, not API billing or total AI consumption savings. Estimates cover all reductions. The measured subset includes only `--tokenizer` runs and may combine different counters. History stores only timestamps, fixed categories, before/after/saved token counts, retrieval counts in tokens and elapsed milliseconds. No text, arguments, paths, IDs or secrets are logged. No external telemetry. The optional originals cache is separate.
 
-## Token budgets
+### Experimental token budgets
 
 ```sh
 jtt --budget 2000 prompt.md
@@ -163,6 +169,8 @@ const original = retrieve(preview.id);
 
 A positive safe integer budget implies `--crush`. The API and CLI use `estimateTokens` by default. CLI `--tokenizer` uses measured counts throughout. Each preview including its marker must fit with zero overrun. JSON wrappers, file separators and stats are extra. Estimates can differ from model counts.
 
+`overflow: omitted` flags omitted priority lines (E, F, W or R), even when the preview fits. Retrieve the original before acting on it.
+
 `maxChars` alone caps the usual preview in UTF-16 units (minimum 48). With both limits, the same ranked preview satisfies both. Budget mode works directly on original lines, bypassing prose rewriting and formatter summaries. Input that fits stays unchanged. Otherwise it selects whole lines by priority and prints them in source order. An oversized line can be skipped. The heuristic counts omitted lines by class, using short labels when space is tight.
 
 1. E covers errors, failure causes and mandatory conditions.
@@ -175,14 +183,14 @@ Use `retrieve(id)` in the same process. With CLI disk caching, run `jtt retrieve
 
 For `run`, a budget enables capture even at a terminal (closes terminal stdin). Each stream has its own budget. Existing passthrough exceptions for streams over 256 KiB, invalid UTF-8 and control characters including ANSI still apply. If the marker cannot fit, omission details go to stderr and the child status is preserved. Rerun with `--raw` without a budget only when safe. Budgets exclude `--raw` and `--token-guard`.
 
-Estimated tokens from `node test/budget.test.js` by budget follow. Every column retained 100% of labeled failure lines (test 4/4, log 1/1). Diff and Japanese task had no labeled errors.
+Estimated tokens for synthetic fixtures from `node test/budget.test.js` by budget follow. Every column retained 100% of labeled failure lines (test 4/4, log 1/1). Diff and Japanese task had no labeled errors.
 
 | | 200 | 500 | 1000 | 2000 |
 |---|---:|---:|---:|---:|
 | Test | 179 | 467 | 965 | 1960 |
 | Diff | 181 | 232 | 232 | 232 |
-| Log | 182 | 476 | 962 | 1948 |
-| JP | 189 | 416 | 416 | 416 |
+| Log | 185 | 476 | 962 | 1948 |
+| JP | 191 | 416 | 416 | 416 |
 
 ## Preview command output
 
@@ -252,7 +260,7 @@ Checks count retained strings. Timing is the median of five warm runs excluding 
 | source | synthetic | 67.5% | 67.5% | 67.2% | 3/3 | 0.68 |
 | session | synthetic | 86.5% | 86.4% | 86.0% | 24/24 | 6.53 |
 
-The session runs guide, search, source, diff, TS and build in sequence. Counting a retrieval of source lines 2–8 brings character savings to 86.4%.
+The simulated six-step session runs guide, search, source, diff, TS and build in sequence. Counting a retrieval of source lines 2–8 brings character savings to 86.4%.
 Go, build and TS fell within the 70–95% character target for redundant logs. Cargo exceeded it.
 The Japanese spec missed the 30–40% target. String checks cannot establish semantic equivalence.
 The session passed 24/24 retention checks, with 66/66 across the table.
@@ -307,7 +315,9 @@ Prompt compression keeps repeated instructions. No instruction deduplication is 
 
 The library returns the original prompt unchanged if it contains NUL, U+FFFD or U+E000–U+E003. For the latter two cases, `--check` marks the file as skipped and exits 2 even if another file exceeds the threshold. JSON includes `"skipped": true` and a `reason` with the code point. The CLI rejects NUL at input.
 
-## Project setup
+## Experimental project setup
+
+Set `JTT_EXPERIMENTAL_INIT=1` for each invocation. Review the preview before using `--write` to edit project files.
 
 ```sh
 npx ja-token-trim init --client claude       # preview in the project root
@@ -396,7 +406,7 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 
 The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
-A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 78.7% overall with no retention-check misses.
+A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 78.7% in characters with no retention-check misses.
 
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 

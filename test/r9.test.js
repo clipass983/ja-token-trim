@@ -13,7 +13,7 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(require("node:os").tmpdir()
 const dir = path.join(tmp,"private");
 const file = path.join(dir,"stats.jsonl");
 const secret = "SECRET_R9";
-Object.assign(process.env, { JTT_STATS_DIR:dir, JTT_NO_STATS:"0", JA_TOKEN_TRIM_CACHE_DIR:"" });
+Object.assign(process.env, { JTT_EXPERIMENTAL_STATS:"1", JTT_STATS_DIR:dir, JTT_NO_STATS:"0", JA_TOKEN_TRIM_CACHE_DIR:"" });
 const cli = (input,...args) => run("../bin/cli",input,...args);
 
 function budgets() {
@@ -53,6 +53,7 @@ async function stats() {
       "require('fs').writeSync(1,process.argv[1]);process.exitCode=17",input);
     assert.equal(r.status,17,r.stderr);
     assert.match(r.stderr,/stdout measured/);
+    assert.match(n === 1 ? r.stderr : r.stdout, /overflow: omitted/);
     assert(n===1 ? !r.stdout : r.stdout.length<=80 && r.stdout.includes("ERROR"));
   }
   // A counter failing on remeasurement must not flush the uncapped original.

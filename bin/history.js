@@ -23,7 +23,7 @@ function counts(before, after) {
 }
 
 function record(category, input, output, ms, measurement) {
-  if (process.env.JTT_NO_STATS === "1" || !categories.includes(category) ||
+  if (process.env.JTT_EXPERIMENTAL_STATS !== "1" || process.env.JTT_NO_STATS === "1" || !categories.includes(category) ||
       !Number.isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) return;
   try {
     const retrieve = category === "retrieve";
@@ -104,7 +104,7 @@ async function display(args, usage) {
   const flags = new Set(args);
   if (flags.size !== args.length || args.some(a => !["--today","--week","--json","--reset"].includes(a)) ||
       (flags.has("--today") && flags.has("--week")) || (flags.has("--reset") && args.length !== 1))
-    usage("Usage: jtt stats [--today|--week] [--json] or jtt stats --reset");
+    usage("Experimental (JTT_EXPERIMENTAL_STATS=1): jtt stats [--today|--week] [--json] or jtt stats --reset");
   if (flags.has("--reset")) {
     try { fs.unlinkSync(location()); } catch (error) { if (error.code !== "ENOENT") throw error; }
     return console.log("Local stats reset.");

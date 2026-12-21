@@ -115,7 +115,7 @@ module.exports = function init(args) {
     else if (arg === "--uninstall") remove = true;
     else if (arg === "--client") client = args[++i];
     else if (arg === "--dry-run") continue;
-    else if (arg === "--help") return console.log("jtt init [--client auto|codex|claude|cursor|generic|all] [--uninstall] [--write | --dry-run]\nPreview by default. --write confirms changes.");
+    else if (arg === "--help") return console.log("Experimental (JTT_EXPERIMENTAL_INIT=1): jtt init [--client auto|codex|claude|cursor|generic|all] [--uninstall] [--write | --dry-run]\nPreview by default. --write confirms changes.");
     else throw Error(`Unknown option: ${arg}`);
   }
   if (write && args.includes("--dry-run")) throw Error("Choose --write or --dry-run");

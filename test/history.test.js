@@ -11,7 +11,7 @@ const input = (secret + " よろしくお願いいたします。\n").repeat(80)
 process.env.JTT_STATS_DIR = dir;
 function cli(args, env = {}, status = 0) {
   const saved = process.env;
-  process.env = { ...saved, JA_TOKEN_TRIM_CACHE_DIR: "", JTT_NO_STATS: "0", ...env };
+  process.env = { ...saved, JTT_EXPERIMENTAL_STATS: "1", JA_TOKEN_TRIM_CACHE_DIR: "", JTT_NO_STATS: "0", ...env };
   try {
     const r = run("../bin/cli", input, ...args);
     assert.equal(r.status, status, r.stderr);
@@ -21,6 +21,9 @@ function cli(args, env = {}, status = 0) {
 const report = (...flags) => JSON.parse(cli(["stats", "--json", ...flags]));
 async function test() {
   assert.equal(report().total.count, 0);
+  cli([], { JTT_EXPERIMENTAL_STATS: "" });
+  cli(["stats"], { JTT_EXPERIMENTAL_STATS: "" }, 2);
+  assert.ok(!fs.existsSync(file));
   const normal = cli([], { JTT_NO_STATS: "1" });
   assert.ok(!fs.existsSync(file));
   const tokenizer = path.join(dir, secret + ".cjs");
