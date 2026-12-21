@@ -555,7 +555,13 @@ function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} 
   } else if (kind === undefined) {
     kind = detect(text, lines);
     if (formatter || (kind !== "json" && kind !== "diff" && !text.includes("\0") && !fence.test(text))) {
-      out = format(lines, formatter, mark, hasIssue, patch);
+      // Match whole lines without CR, then restore the original separator.
+      // Leave mixed endings and terminal control returns alone.
+      if (text.includes("\r\n") && !/\r(?!\n)|(?<!\r)\n/.test(text)) {
+        out = format(text.split("\r\n"), formatter, mark, hasIssue, patch)?.replaceAll("\n", "\r\n");
+      } else {
+        out = format(lines, formatter, mark, hasIssue, patch);
+      }
     }
   }
   if (out === undefined) switch (kind) {

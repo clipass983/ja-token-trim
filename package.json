@@ -35,6 +35,7 @@
   "main": "src/compress.js",
   "name": "ja-token-trim",
   "scripts": {
+    "test:pack": "node test/pack-check.js",
     "test:types": "tsc --strict --noEmit --module nodenext test/types.test.cts test/types.test.mts",
     "benchmark:formatters": "node benchmark/formatters.js",
     "benchmark:expanded": "node benchmark/expanded.js",

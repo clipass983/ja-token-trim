@@ -16,6 +16,8 @@ Japanese is token-expensive: polite, redundant phrasing burns context and rate-l
 
 ## 30-second quick start
 
+Node.js 22 or 24 is recommended. Node.js 18 and 20 are EOL and tested for compatibility only.
+
 From this checkout with Node.js 18+ and Bash, install the unreleased CLI locally in your global npm prefix. The final command starts an MCP server that waits for a client on stdio.
 
 ```bash

@@ -111,3 +111,20 @@ test("show retains commit header and significant context, default log keeps date
   check("git show",head+diff,head," limit 42"," src/a.js","lines omitted","-old\n+new");
   check("git log",head+"    ordinary details ".repeat(10),"abcdef123456 update","2026 +0000","src/lib.rs version 12","metadata/body lines omitted");
 });
+
+test("CRLF preserves fenced Japanese, formatted paths and cached originals", () => {
+  const { compress } = require("../src/compress");
+  const crlf = text => text.replaceAll("\n", "\r\n");
+  const request = "ご確認ください。\n~~~\nご確認ください。\n~~~\n";
+  assert.equal(compress(crlf(request)), crlf("確認して。\n~~~\nご確認ください。\n~~~\n"));
+  for (const [exe, input] of [
+    ["git.exe status", rows(i => " M file "+i)],
+    ["tsc.cmd", rows(i => "C:\\work\\long-name.ts("+i+",2): error TS1234: issue "+i)]
+  ]) {
+    const lf = check(exe, input);
+    assert(lf.length < input.length);
+    assert.equal(check(exe, crlf(input)), crlf(lf));
+  }
+  const unknown = "unknown\r\noutput\r\n";
+  assert.equal(check("git status", unknown), unknown);
+});

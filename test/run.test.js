@@ -93,6 +93,8 @@ for (const name of ["npm", "pnpm", "yarn"]) {
   assert(probe(name, base+".BAT", "D:\\other\\"+name+".EXE"));
 }
 assert(probe(".\\x", "C:\\work\\x.CMD"));
+assert(probe("./tools/x", "C:\\work\\tools\\x.CMD"));
+assert(probe("\\\\server\\share\\x", "\\\\server\\share\\x.BAT"));
 assert(probe("a & b.CmD") && probe("x.bat"));
 assert(!probe("absent"));
 assert(!isBatch("npm.cmd", "linux"));
