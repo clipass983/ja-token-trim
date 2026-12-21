@@ -219,6 +219,29 @@ Prompt compression keeps repeated instructions. No instruction deduplication is 
 
 The library returns the original prompt unchanged if it contains NUL, U+FFFD or U+E000–U+E003. For the latter two cases, `--check` marks the file as skipped and exits 2 even if another file exceeds the threshold. JSON includes `"skipped": true` and a `reason` with the code point. The CLI rejects NUL at input.
 
+## Project setup
+
+```sh
+npx ja-token-trim init --client claude       # preview in the project root
+jtt init --client claude --write            # confirm, with jtt on PATH
+jtt init --uninstall                        # preview all tracked removals
+jtt init --uninstall --write
+```
+
+Use either command prefix. Preview is the default (`--dry-run`). Only `--write` confirms changes, with no prompts even in CI.
+Auto detection uses local hints such as `.codex`, `AGENTS.md`, `.claude`, `CLAUDE.md`, `.mcp.json` and `.cursor`, falling back to generic. Choose `--client all` or one target explicitly when ambiguous.
+
+| Client | Project file | Instructions |
+| --- | --- | --- |
+| claude (Claude Code) | `.mcp.json` under `mcpServers` | CLAUDE.md |
+| cursor | `.cursor/mcp.json` under `mcpServers` | AGENTS.md |
+| codex | Manually merge `jtt-codex.toml` into the appropriate `config.toml` under `mcp_servers` | AGENTS.md |
+| generic | Adapt `jtt-mcp.json` to your client manually | AGENTS.md |
+
+These are common formats. Check your client version, instruction support and server working directory before enabling. The server command uses npx and may download the package. Setup adds guidance and tool configuration. It cannot automatically compress all AI traffic. Only explicit CLI or MCP calls process content.
+
+Use a trusted, stable project. Keep `.jtt-init.json` for ownership tracking and keep adjacent `*.jtt-*.bak` backups private and out of version control. Existing files get backups before modification or deletion. Invalid JSON, conflicting entries or edited markers require manual review. Uninstall removes tracked entries and marked instructions, preserving unrelated content. If reformatted, remove the entry manually and retry. Undo manually copied snippets yourself.
+
 ## MCP server
 
 ```bash

@@ -210,6 +210,29 @@ CommonJS・ESM・TypeScript で使える `compressWithDiff(text, level?, options
 
 NUL、U+FFFD、U+E000～U+E003 を含む場合、ライブラリは原文をそのまま返します。CLI は NUL を入力時に拒否します。残りの文字を含む場合、`--check` は対象ファイルをスキップし、他のファイルがしきい値を超えても終了コード 2 を返します。JSON には `"skipped": true` と、コードポイントを示す `reason` が入ります。
 
+## プロジェクトへの導入
+
+```sh
+npx ja-token-trim init --client claude       # プロジェクト直下で変更案を確認
+jtt init --client claude --write            # PATH に jtt がある場合の適用例
+jtt init --uninstall                        # 管理対象全体の削除案を確認
+jtt init --uninstall --write
+```
+
+どちらのコマンド名でも使えます。既定はプレビュー（`--dry-run`）で、`--write` が適用の確認を兼ねます。CI でも対話入力は不要です。
+既定では `.codex`、`AGENTS.md`、`.claude`、`CLAUDE.md`、`.mcp.json`、`.cursor` などを手掛かりに判定し、該当しなければ generic を選びます。必要に応じて `--client all` または次の対象を指定してください。
+
+| クライアント | 設定先 | 指示ファイル |
+| --- | --- | --- |
+| claude（Claude Code） | `.mcp.json` の `mcpServers` | CLAUDE.md |
+| cursor | `.cursor/mcp.json` の `mcpServers` | AGENTS.md |
+| codex | `jtt-codex.toml` を該当する `config.toml` の `mcp_servers` に手動で統合 | AGENTS.md |
+| generic | `jtt-mcp.json` を利用先に合わせて手動で反映 | AGENTS.md |
+
+一般的な設定例です。利用中のバージョン、指示ファイルへの対応、サーバーの作業ディレクトリを確認してください。起動時に npx がパッケージをダウンロードする場合があります。追加するのはツール設定と使い方の指示です。AI 通信全体を自動圧縮する機能はなく、明示的に CLI や MCP を呼んだときだけ処理します。
+
+信頼できるプロジェクトで同時編集を避け、管理記録 `.jtt-init.json` を保管してください。既存ファイルの変更・削除前に同じ場所に作る `*.jtt-*.bak` は非公開にしてバージョン管理から除外してください。JSON の不備、同名設定の衝突、マーカーの編集時は内容を確認してください。アンインストールは管理対象の設定とマーカー付き指示だけを削除します。整形で削除できない場合は該当設定を手動で削除して再実行してください。手動で転記した設定も自分で削除してください。
+
 ## MCP サーバー
 
 ```bash
