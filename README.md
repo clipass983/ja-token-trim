@@ -85,6 +85,16 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # report savings, don't rewrite
 
 Levels: `light` (cushion phrases + polite request shortening), `balanced` (+ redundancy, sentence-final politeness), `max` (+ particle dropping; most aggressive).
 
+## Local reduction history
+
+Run `jtt stats` for cumulative totals and rates by category. Add `--today` for the local calendar day or `--week` for today and the preceding six local dates. Combine either with `--json` for structured output. Use `jtt stats --reset` alone to delete the history.
+
+Recording is on by default, independent of the per-command `--stats` display. Set `JTT_NO_STATS=1` to stop recording. The CLI appends to `$XDG_CACHE_HOME/ja-token-trim/stats.jsonl` (fallback `~/.cache/ja-token-trim/stats.jsonl`). Set `JTT_STATS_DIR` to use another private directory. History persists until reset or cache removal. Write failures are ignored and malformed records skipped.
+
+Each compression or crush input (including budgets) counts once. Captured `run` counts each nonempty UTF-8 stream without NUL up to 256 KiB separately, including unchanged output. Raw runs, audit, check, diff, library and MCP calls are excluded. Each successful CLI retrieval counts once and adds estimated tokens separately, without changing the reduction rate. Processing time excludes waiting for the child command.
+
+These are **tool-observed output reductions**, not API billing or total AI consumption savings. Estimates cover all reductions. The measured subset includes only `--tokenizer` runs and may combine different counters. History stores only timestamps, fixed categories, before/after/saved token counts, retrieval counts in tokens and elapsed milliseconds. No text, arguments, paths, IDs or secrets are logged. No external telemetry. The optional originals cache is separate.
+
 ## Token budgets
 
 ```sh

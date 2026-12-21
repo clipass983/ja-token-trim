@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added local CLI reduction history with `jtt stats`, day and week filters, JSON, reset and separate tokenizer measurements and retrieval estimates. Recording defaults on. Set `JTT_NO_STATS=1` to opt out or `JTT_STATS_DIR` to change the directory.
 - Added importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with counted omissions, optional measured CLI limits and simultaneous character caps.
 - Added workspace-scoped MCP file previews with numbered outlines, grouped literal search, supplied Git diff summaries and compression statistics. File access defaults to the server working directory with sensitive names and symlinks denied.
 - Preserved indirect Japanese requests with に-marked actors and fixed repeated-pass changes such as adjacent greetings. Standard compression verifies stability within four passes and keeps repeated instructions. Custom dictionaries remain single-pass.

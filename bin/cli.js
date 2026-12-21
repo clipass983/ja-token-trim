@@ -11,6 +11,9 @@ const { compress, compressWithDiff, estimateTokens } = require("../src/compress.
 
 const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
+const history = require("./history");
+if (args[0] === "stats")
+  return history.display(args.slice(1), usage).catch(() => usage("Cannot access local stats"));
 if (args[0] === "run" && args.length > 1 && args[1].startsWith("--"))
   return require("./run")(args.slice(1), usage);
 let clearing = false, crushing = false, level = "balanced", stats = false, audit = false, json = false;
@@ -77,7 +80,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\n--budget N ranks lines within N tokens (implies --crush).\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
+    console.log("Usage: jtt stats [--today|--week] [--json] or jtt stats --reset (JTT_NO_STATS=1 disables recording)\nUsage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\n--budget N ranks lines within N tokens (implies --crush).\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
     process.exit(0);
   } else if (a.startsWith("-")) {
     usage(`Unknown option: ${a} (use -- before filenames beginning with -)`);
@@ -113,6 +116,8 @@ async function main(inputs, measure) {
   }
   const results = [];
   for (const [name, text] of inputs) results.push(await report(name, text, measure));
+  if (!audit) results.forEach((r, i) =>
+    history.record(crushing ? "crush" : "compress", inputs[i][1], r.out, r.ms, r));
   if (results.some(r => r.skipped)) process.exitCode = 2;
   else if (check && results.some(({ before, after }) =>
     before && 100 * (before - after) / before > (threshold ?? 0))) process.exitCode = 1;
@@ -161,7 +166,10 @@ async function execute() {
     usage("--check and --diff require prompt compression, and --diff is standalone");
   if (retrieving) {
     if (files.length !== 1 || !cacheDir) usage("Usage: ja-token-trim retrieve ID --cache-dir DIR");
-    process.stdout.write(diskCache(cacheDir,files[0]));
+    const start = performance.now();
+    const original = diskCache(cacheDir,files[0]);
+    process.stdout.write(original);
+    history.record("retrieve", "", original, performance.now() - start);
   } else if (maxChars !== undefined && !crushing) usage("--max-chars requires --crush");
   else {
     const measure = tokenizer && await meter(tokenizer, guard);

@@ -50,7 +50,8 @@ async function capture(input, output, level, formatter, measure, budget) {
     }
   } else out = preview(original, level, formatter);
   let tokens;
-  if (measure && !original.includes(0) && Buffer.from(original.toString()).equals(original)) {
+  const readable = !original.includes(0) && Buffer.from(text).equals(original);
+  if (measure && readable) {
     try {
       tokens = await measure(original.toString(), out.toString(), start);
       if (tokens.guarded) out = original;
@@ -59,7 +60,9 @@ async function capture(input, output, level, formatter, measure, budget) {
       throw error;
     }
   }
+  const ms = performance.now() - start;
   await write(out);
+  if (readable) require("./history").record("run", text, out.toString(), ms, tokens);
   return [size, out.length, tokens];
 }
 

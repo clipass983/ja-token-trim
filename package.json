@@ -38,7 +38,7 @@
     "test:types": "tsc --strict --noEmit --module nodenext test/types.test.cts test/types.test.mts",
     "benchmark:formatters": "node benchmark/formatters.js",
     "benchmark": "node benchmark/run.js",
-    "test": "node test/compress.test.js && node test/crush.test.js && node test/budget.test.js && node test/must-keep.test.js && node test/packaging.test.mjs && node test/run.test.js && node test/formatters.test.js && node test/tokenizer.test.js && node test/r5.test.js && node test/mcp.test.js",
+    "test": "node test/compress.test.js && node test/crush.test.js && node test/budget.test.js && node test/must-keep.test.js && node test/packaging.test.mjs && node test/run.test.js && node test/formatters.test.js && node test/tokenizer.test.js && node test/r5.test.js && node test/mcp.test.js && node test/history.test.js",
     "benchmark:realistic": "node benchmark/realistic-run.js",
     "benchmark:crush": "node benchmark/crush-run.js",
     "benchmark:crush:realistic": "node benchmark/crush-realistic-run.js"
