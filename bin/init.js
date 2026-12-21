@@ -34,7 +34,16 @@ function read(file) {
   const info = stat(file);
   if (!info) return null;
   if (!info.isFile() || info.nlink !== 1) throw Error(`Expected a regular unlinked file: ${file}`);
-  const bytes = fs.readFileSync(file);
+  if (info.size > 16 * 1024 * 1024) throw Error(`Review oversized file manually: ${file}`);
+  const c = fs.constants;
+  const fd = fs.openSync(file, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);
+  let bytes;
+  try {
+    const current = fs.fstatSync(fd);
+    if (current.dev !== info.dev || current.ino !== info.ino || current.nlink !== 1 || current.size !== info.size)
+      throw Error(`File changed: ${file}`);
+    bytes = fs.readFileSync(fd);
+  } finally { fs.closeSync(fd); }
   const text = bytes.toString();
   if (!bytes.equals(Buffer.from(text))) throw Error(`Expected UTF-8: ${file}`);
   return text;
@@ -112,6 +121,14 @@ module.exports = function init(args) {
   if (write && args.includes("--dry-run")) throw Error("Choose --write or --dry-run");
   const all = Object.keys(clients);
   if (![...all, "auto", "all"].includes(client)) throw Error("Invalid --client");
+  if (!write) return apply(client, all, remove, write);
+  const lock = manifest + ".lock";
+  fs.mkdirSync(lock, {mode:0o700});
+  try { return apply(client, all, remove, write); }
+  finally { fs.rmdirSync(lock); }
+};
+
+function apply(client, all, remove, write) {
   const previous = read(manifest);
   const metadata = previous === null ? {managed:{}} : parse(manifest, previous);
   const state = metadata.managed;
@@ -153,7 +170,7 @@ module.exports = function init(args) {
     } else {
       const md = file.endsWith(".md");
       const content = md ? block : toml;
-      const rest = (old ?? "").replace(content, "");
+      const rest = old?.startsWith(content) ? old.slice(content.length) : old ?? "";
       if (md ? /<!-- jtt:(start|end) -->/.test(rest) : rest.length)
         throw Error(`Review conflicting content in ${file} manually.`);
       if (remove && old?.includes(content)) next = rest || (owned.created ? null : "");
@@ -175,12 +192,17 @@ module.exports = function init(args) {
   }
   if (!changes.length) console.log("No changes.");
   if (!write) return;
+  for (const {file} of changes) {
+    const dir = path.dirname(file);
+    if (stat(dir)) fs.accessSync(dir, fs.constants.W_OK | fs.constants.X_OK);
+  }
   for (const {file, old, next} of changes) {
     if (read(file) !== old) throw Error(`${file} changed. Review and retry.`);
     if (old !== null) {
       const backup = file + ".jtt-" + randomUUID() + ".bak";
       fs.writeFileSync(backup, old, {flag:"wx", mode:0o600});
       console.log("Backup", backup);
+      if (next === null && read(file) !== old) throw Error(`${file} changed. Review and retry.`);
     }
     if (next === null) fs.unlinkSync(file);
     else if (old === null) {
@@ -189,7 +211,10 @@ module.exports = function init(args) {
     } else {
       const tmp = file + "." + randomUUID();
       fs.writeFileSync(tmp, next, {flag:"wx", mode:stat(file).mode & 0o777});
-      fs.renameSync(tmp, file);
+      try {
+        if (read(file) !== old) throw Error(`${file} changed. Review and retry.`);
+        fs.renameSync(tmp, file);
+      } catch (error) { fs.unlinkSync(tmp); throw error; }
     }
   }
-};
+}

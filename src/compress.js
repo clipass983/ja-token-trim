@@ -32,7 +32,7 @@
 
   // 辞書や保護語とコード等で同じマーカーを二重に割り当てない。
   function mask(text, words, spans) {
-    var ranges = [], guard = text.includes("いただ") && text.includes("に");
+    var ranges = [], guard = /いただ|お願い/.test(text) && /に|から/.test(text);
     var collect = words.length || guard;
     var out = "", last = 0, pending = -1;
     function protect(from, to) {
@@ -93,17 +93,17 @@
       }
     }
     if (quotes.length) protect(start, text.length);
-    // A possible に-marked actor can precede a long object or a line
+    // A possible に/から-marked actor can precede a long object or a line
     // wrap. Ignore punctuation inside scanner spans and common adverbials.
     // Mask the auxiliary so none of the direct request rules can fire.
     if (guard) {
       var actor = false, cursor = 0, scanned = ranges.length;
-      var tokens = /[。！？!?]|(?<!最初|最後|事前|簡潔|詳細|具体的|丁寧|よう|せず|過去|の前|特|実際|さら)(?!(?<=以外)には)に(?!ついて|基づ|関し)|いただ(?:け(?:ますと幸いです|れば幸いです|ないでしょうか)?|きた)/g;
+      var tokens = /[。！？!?]|(?<!最初|最後|事前|簡潔|詳細|具体的|丁寧|よう|せず|過去|の前|特|実際|さら)(?!(?<=以外)には)に(?!ついて|基づ|関し)|から|お願い|いただ(?:け(?:ますと幸いです|れば幸いです|ないでしょうか)?|きた)/g;
       for (var m of text.matchAll(tokens)) {
         while (cursor < scanned && ranges[cursor][1] <= m.index) cursor++;
         if (cursor < scanned && ranges[cursor][0] <= m.index) continue;
-        if (m[0] === "に") actor = true;
-        else if (m[0].startsWith("いただ")) {
+        if (m[0] === "に" || m[0] === "から") actor = true;
+        else if (m[0] === "お願い" || m[0].startsWith("いただ")) {
           if (actor) protect(m.index, m.index + m[0].length);
         } else actor = false;
       }

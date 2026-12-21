@@ -83,11 +83,16 @@ function log(lines, mark, issue, patch) {
   return out.join("\n");
 }
 
-function tests(lines, mark, issue) {
+function tests(lines, mark, diagnostic) {
   const out = [], suites = [];
+  const issue = s => diagnostic(s) || /\b(?:expected|actual|cause|assertion|denied|mismatch|segfault|timed out|ENOTFOUND|ECONNRESET|ETIMEDOUT|EPIPE)\b/i.test(s);
   let passed = 0, omitted = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const tap = /^\s*ok \d+ - /.test(line);
+    const timing = tap && /^\s+---\s*$/.test(lines[i+1]);
+    if (timing && (!/^\s+duration_ms: \d+(?:\.\d+)?\s*$/.test(lines[i+2]) ||
+        !/^\s+\.\.\.\s*$/.test(lines[i+3]))) { out.push(line); continue; }
     const run = /^=== RUN\s+(\S+)\s*$/.exec(line);
     const pass = /^--- PASS: (\S+) \(([\d.]+s)\)\s*$/.exec(run ? lines[i+1] : line);
     if (pass && (!run || pass[1] === run[1]) && !issue(line)) {
@@ -103,7 +108,7 @@ function tests(lines, mark, issue) {
       continue;
     }
     const suite = /^\s*✓\s+(\S.*) \((\d+) tests?\)(?: \d+ms)?\s*$/.exec(line);
-    if (issue(line) || /\d+ (?:passed|skipped|failed)\b|# (?:SKIP|TODO)|\.\w+:\d+/.test(line)) { out.push(line); continue; }
+    if (issue(line) || /test result:|Test Suites:|Tests:|\d+ (?:passed|skipped|failed)\b|# (?:SKIP|TODO)|\.\w+:\d+/.test(line)) { out.push(line); continue; }
     const dots = /^((?:.*\.py )?)(\.{3,})((?:\s*\[ *\d+%\])?\s*)$/.exec(line);
     if (dots) {
       passed += dots[2].length;
@@ -112,14 +117,13 @@ function tests(lines, mark, issue) {
     } else if (suite) { passed += Number(suite[2]); out.push(suite[1] + " (" + suite[2] + ")"); }
     else if (/^ok\s+\S+\s+(?:[\d.]+s|\(cached\))\s*$/.test(line)) suites.push(line.slice(2).trim());
     else if (/^\s*PASS\s+/.test(line)) suites.push(line.trim().slice(5).trim());
-    else if (/^\s*(?:[✓✔√]\s+|ok \d+ - |test .* \.\.\. ok\s*$)|^.*\.py::[^ ]+ PASSED(?:\s|$)/.test(line)) {
+    else if (/^\s*(?:[✓✔√]\s+|ok \d+ - |test .* \.\.\. ok\s*$)|^.*\.py::\S+ PASSED(?:\s+\[ *\d+%\])?\s*$/.test(line)) {
       passed++;
       omitted++;
       // TAP describes a passing case with a subtest header and timing block.
-      if (/^\s*ok \d+ - /.test(line)) {
+      if (tap) {
         if (/^\s*# Subtest: /.test(out.at(-1)) && !issue(out.at(-1))) { out.pop(); omitted++; }
-        if (/^\s+---\s*$/.test(lines[i+1]) && /^\s+duration_ms: /.test(lines[i+2]) &&
-            /^\s+\.\.\.\s*$/.test(lines[i+3])) { i += 3; omitted += 3; }
+        if (timing) { i += 3; omitted += 3; }
       }
     } else out.push(line);
   }
@@ -205,7 +209,8 @@ function files(lines, mark, issue) {
 }
 
 const progress = /^(?:npm (?:http|timing|verbose|info)|Progress:|Resolving|Fetching|Linking|Building|transforming|rendering chunks|computing gzip size|Compiling|Generating static pages|<s> \[webpack\.Progress\]|\[\d+\/\d+\])(?:\s|\.|$)/i;
-function build(lines, mark, issue) {
+function build(lines, mark, diagnostic) {
+  const issue = s => diagnostic(s) || /^npm http fetch GET [45]\d\d\b/.test(s);
   const out = [];
   for (let i=0; i<lines.length;) {
     const line = lines[i++];
@@ -227,9 +232,9 @@ function build(lines, mark, issue) {
 
 const registry = new Map(Object.entries({status,log,show,build,files,tests,tsc,eslint,search}));
 function format(lines, hint, mark, issue, patch) {
+  if (lines.some(s => s.length > 65535)) return lines.join("\n");
   if (hint === "diff") return patch(lines,mark);
   if (!hint) {
-    if (lines.some(s => s.length > 65535)) return;
     if (ts.test(lines[0])) hint = "tsc";
     else if (commit.test(lines[0]) && /^Author: /.test(lines[1])) hint = "log";
     else if (lines.some(s => /^(?:test result: (?:ok|FAILED)\.|--- (?:PASS|FAIL): \S+ \([\d.]+s\)|ok\s+\S+\s+(?:[\d.]+s|\(cached\))\s*$)/.test(s))) hint = "tests";
