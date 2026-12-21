@@ -1,7 +1,7 @@
 export type Level = "light" | "balanced" | "max";
 export interface CompressOptions {
   /** Explicit protectWords replaces preset defaults. */
-  preset?: "email" | "chat";
+  preset?: "email" | "chat" | "coding";
   /** Words/phrases that must never be rewritten. */
   protectWords?: readonly string[];
   /** [from, to] replacement pairs applied outside protected spans. */

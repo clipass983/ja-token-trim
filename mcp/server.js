@@ -42,7 +42,7 @@ const TOOLS = [
       type: "object",
       properties: {
         text: { type: "string" },
-        preset: { type: "string", enum: ["email", "chat"] },
+        preset: { type: "string", enum: ["email", "chat", "coding"] },
         level: { type: "string", enum: ["light", "balanced", "max"], default: "balanced" },
       },
       required: ["text"],
@@ -121,8 +121,8 @@ function handle(line) {
       send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected tool name and object arguments" } });
       return;
     }
-    if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat"].includes(a.preset))) {
-      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email or chat preset for prompt compression only" } });
+    if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat", "coding"].includes(a.preset))) {
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email, chat or coding preset for prompt compression only" } });
       return;
     }
     if (name === "crush_context" || name === "retrieve_original") {

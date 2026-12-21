@@ -24,9 +24,9 @@ Run all benchmark commands from the root of a git clone. The npm package exclude
 
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
-| light | 2823 -> 2378 | -15.8% | ~1844 -> ~1528 | -17.1% |
-| balanced | 2823 -> 2129 | -24.6% | ~1844 -> ~1352 | -26.7% |
-| max | 2823 -> 1973 | -30.1% | ~1844 -> ~1266 | -31.3% |
+| light | 2823 -> 2465 | -12.7% | ~1844 -> ~1591 | -13.7% |
+| balanced | 2823 -> 2215 | -21.5% | ~1844 -> ~1414 | -23.3% |
+| max | 2823 -> 2070 | -26.7% | ~1844 -> ~1336 | -27.5% |
 
 Token counts and savings are rough estimates. No model tokenizer was run.
 
@@ -36,11 +36,11 @@ Token counts and savings are rough estimates. No model tokenizer was run.
 
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
-| light | 6817 -> 6412 | -5.9% | ~4002 -> ~3718 | -7.1% |
-| balanced | 6817 -> 6170 | -9.5% | ~4002 -> ~3543 | -11.5% |
-| max | 6817 -> 6042 | -11.4% | ~4002 -> ~3493 | -12.7% |
+| light | 6817 -> 6434 | -5.6% | ~4002 -> ~3733 | -6.7% |
+| balanced | 6817 -> 6167 | -9.5% | ~4002 -> ~3545 | -11.4% |
+| max | 6817 -> 6042 | -11.4% | ~4002 -> ~3492 | -12.7% |
 
-At `balanced`, the email thread shrank by 19.1% and the code review by 4.7%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
+At `balanced`, the email thread shrank by 19.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
 ### Measured tokens (2026-12-21)
 
@@ -160,10 +160,13 @@ CommonJS, ESM and TypeScript expose `compressWithDiff(text, level?, options?)` w
 
 `stats` includes UTF-16 lengths `charsBefore` and `charsAfter`, estimates `tokensBefore` and `tokensAfter`, and `ratio`, the fraction of estimated tokens saved (0 for a zero baseline).
 
-Both functions accept `preset` as a default for `protectWords`. Explicit `protectWords`, including `[]`, replaces the list. Protected phrases take precedence over dictionary substitutions at every level. Unknown presets throw `RangeError`, even with explicit words. The CLI accepts `--preset email|chat` and MCP `compress_japanese_prompt` accepts `preset`. Invalid presets give exit 2 or MCP error `-32602`.
+The `chat` and `email` presets supply default `protectWords` for both functions. Explicit `protectWords`, including `[]`, replaces the list. Protected phrases take precedence over dictionary substitutions at every level. Unknown presets throw `RangeError`, even with explicit words. The CLI accepts `--preset email|chat|coding` and MCP `compress_japanese_prompt` accepts `preset`. Invalid presets give exit 2 or MCP error `-32602`.
 
 - `chat` protects ありがとうございます and よろしくお願いします.
 - `email` also protects お疲れ様です, お疲れさまです, よろしくお願いいたします, よろしくお願い申し上げます and ご確認ください.
+- Use `jtt --preset coding AGENTS.md` for AGENTS.md, CLAUDE.md and technical docs. All levels use the same small set of rules for Japanese introductory phrases and simple requests on their own lines, including list items. For example, `- テストを実行してください。` becomes `- テストを実行して。`. This keeps Markdown structure and leaves code, paths, commands, identifiers, names, actors, conditions, exceptions, obligations, prohibitions, negation, dates, quantities and comparisons in the body alone. Fence literal examples and use `protectWords` for ambiguous names. Custom dictionary edits still apply outside masked spans.
+
+Prompt compression keeps repeated instructions. No instruction deduplication is performed. Without a custom dictionary, the engine checks for stable output in at most four passes and returns the input if it reaches the cap without stabilizing. A nonempty `customDict` runs in one pass and can produce further changes on a second call.
 
 `--check` reports estimated token savings per file or for stdin when no files are given. It never rewrites files. The threshold accepts 0–100 percent (default 0). Exit 1 if any unrounded saving strictly exceeds the threshold, 0 otherwise, or 2 for usage or I/O errors. Use `--json` for structured reports. Both review modes require UTF-8 prompt text without NUL bytes. Each level and threshold must be valid. `--diff` exits 0 on success and 2 on errors. It cannot be combined with `--check`, `--audit`, `--stats` or `--json`.
 

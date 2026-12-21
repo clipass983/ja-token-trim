@@ -39,7 +39,8 @@ assert.equal(cli("","--check","--threshold=-1","--threshold=100").status,2);
 const requests = [
   ["crush_context",{level:"bad"}], ["crush_context",{preset:"bad"}],
   ["compress_japanese_prompt",{preset:"bad"}], ["compress_japanese_prompt",{level:"bad"}],
-  ["compress_japanese_prompt",{preset:"email"}]
+  ["compress_japanese_prompt",{preset:"email"}],
+  ["compress_japanese_prompt",{preset:"coding",text:"- ご確認ください。"}]
 ].map(([name,args],id) => JSON.stringify({id,method:"tools/call",params:{name,arguments:{text:greeting,...args}}}));
 const replies = run("../mcp/server.js",requests.join("\n")).stdout.trim().split("\n").map(JSON.parse);
 for (let i=0; i<4; i++) {
@@ -47,6 +48,9 @@ for (let i=0; i<4; i++) {
   assert.equal(replies[i].error.code,-32602);
 }
 assert(replies[4].result.content[0].text.startsWith(greeting));
+
+assert(replies[5].result.content[0].text.startsWith("- 確認して。"));
+assert.equal(cli("- ご確認ください。","--preset=coding").stdout.trim(), "- 確認して。");
 
 let seed = 0x5a17c0de;
 function pick(list) {

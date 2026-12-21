@@ -32,10 +32,11 @@
 
   // 辞書や保護語とコード等で同じマーカーを二重に割り当てない。
   function mask(text, words, spans) {
-    // Scanner ranges arrive in order. Only protectWords needs a sorted merge.
-    var ranges = [], out = "", last = 0, pending = -1;
+    var ranges = [], guard = text.includes("いただ") && text.includes("に");
+    var collect = words.length || guard;
+    var out = "", last = 0, pending = -1;
     function protect(from, to) {
-      if (words.length) ranges.push([from, to]);
+      if (collect) ranges.push([from, to]);
       else merge(from, to);
     }
     function merge(from, to) {
@@ -92,6 +93,21 @@
       }
     }
     if (quotes.length) protect(start, text.length);
+    // A possible に-marked actor can precede a long object or a line
+    // wrap. Ignore punctuation inside scanner spans and common adverbials.
+    // Mask the auxiliary so none of the direct request rules can fire.
+    if (guard) {
+      var actor = false, cursor = 0, scanned = ranges.length;
+      var tokens = /[。！？!?]|(?<!最初|最後|事前|簡潔|詳細|具体的|丁寧|よう|せず|過去|の前|特|実際|さら)(?!(?<=以外)には)に(?!ついて|基づ|関し)|いただ(?:け(?:ますと幸いです|れば幸いです|ないでしょうか)?|きた)/g;
+      for (var m of text.matchAll(tokens)) {
+        while (cursor < scanned && ranges[cursor][1] <= m.index) cursor++;
+        if (cursor < scanned && ranges[cursor][0] <= m.index) continue;
+        if (m[0] === "に") actor = true;
+        else if (m[0].startsWith("いただ")) {
+          if (actor) protect(m.index, m.index + m[0].length);
+        } else actor = false;
+      }
+    }
     for (var word of new Set(words)) {
       if (!word) continue;
       var pos = 0;
@@ -102,7 +118,7 @@
         pos++; // Include overlapping occurrences.
       }
     }
-    if (words.length) ranges.sort(function (a, b) { return a[0] - b[0]; });
+    if (collect) ranges.sort(function (a, b) { return a[0] - b[0]; });
     for (var range of ranges) merge(range[0], range[1]);
     if (pending >= 0) spans.push(text.slice(pending, last));
     return out + text.slice(last);
@@ -164,8 +180,8 @@
   var REQUEST = /(?:いただけ(?:ますでしょうか|ないでしょうか|ませんか|ますか|ますと(?:幸いです|助かります)|ると(?:助かります|幸いです)|れば(?:幸いです|幸いでございます|助かります|と思います|と存じます))|いただきたく存じます|いただけますと幸いでございます|くださいませんか|[く下]ださい)(?=$|[。！？!?\r\n])/g;
   var ACTION = "確認|検討|連絡|相談|提案|案内|指摘|協力|対応|入力|選択|利用|使用|回答|報告|共有|参加|登録|購入|予約|注文|説明|返信|提出|送付|参照|記入|指定|修正|注意|了承|理解";
   function requestAfter(prefix) {
-    // A named actor or causative can turn a request into a question about permission.
-    return new RegExp(prefix + "(?!(?<=(?:先生|さん|様|担当者|上司|部長|社長|本人|彼女|彼)に[ぁ-ん一-龯]{1,8}|させて)いただけ)" + REQUEST.source, "g");
+    // Causatives can ask for permission even without a named actor.
+    return new RegExp(prefix + "(?!(?<=させて)いただけ)" + REQUEST.source, "g");
   }
 
   var LIGHT = [
@@ -232,6 +248,20 @@
   var topic = "(結果|契約案|宛名|対策|議事録|サービス|条項|物価|仕様|予算|計画|課題|内容|方法|制度|費用|方針|作成|距離|画像|時期|用語|広告費|回答|変更|手順|条件|原因|影響|詳細|問題|料金|価格)について";
   var BALANCED = [
     [/^(?:お疲れさま|お疲れ様)です。/gm, ""],
+    [/(起動|実行|設定|登録|確認)するための手順/g, "$1手順"],
+    [/(採用|適用|変更|利用)しません(?=。|$)/g, "$1しない"],
+    [/を含めません(?=。|$)/g, "を含めない"],
+    [/という話でしたが、/g, "との話だったが、"],
+    [/とのことでした(?=。|$)/g, "とのことだった"],
+    [/かどうかです(?=。|$)/g, "かどうか"],
+    [/あるそうです(?=。|$)/g, "あるそうだ"],
+    [/足りていません(?=。|$)/g, "足りていない"],
+    [/(利用者|参加者|申請者)に対して(?=[一-龯])/g, "$1に"],
+    [/(再現|一致|動作|起動)するかどうか確認/g, "$1するか確認"],
+    [/(通常便|速達便|宅配便)でしたら/g, "$1なら"],
+    [/を含めて(?=\d+日間)/g, "を含む"],
+    [/(プレビュー|実行|作成|保存|登録)の時点で/g, "$1時点で"],
+    [/気になっている点/g, "気になる点"],
     // Only use を for transitive actions. Keep passive subjects separate.
     [/([一-龯ァ-ヶー]{2})について(?=(?:再)?(?:検討|分析|調査)(?:を実施し|を行う|し))/g, "$1を"],
     [/(こと|[一-龯]{2})について考察して/g, "$1を考察して"],
@@ -414,11 +444,39 @@
     } };
   }
 
+  // Only return a verified fixed point. Each accepted pass strictly
+  // shortens the string. Cap latency on deep chains by returning the
+  // original (the same deterministic run will decline it again).
   function run(text, level, options, changes) {
+    var current = text, first = changes && [];
+    for (var pass = 0; pass < 4; pass++) {
+      var next = once(current, level, options, pass === 0 ? first : undefined);
+      // User dictionaries specify an ordered, single substitution pass.
+      if (next === current || (options && options.customDict && options.customDict.length)) {
+        if (changes && next !== text) {
+          if (pass <= 1) for (var edit of first) changes.push(edit);
+          else recordChanges(text, next, 0, changes);
+        }
+        return next;
+      }
+      current = next;
+    }
+    return text;
+  }
+
+  // In technical documents edit only known prose at line boundaries.
+  // Leave the body opaque, including unquoted commands and identifiers.
+  var CODING = [
+    [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?[ぁ-んァ-ヶー一-龯]+を(?:実行|確認|更新|保存|記録|報告|検証)して)ください。$/gm, "$1。"],
+    [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?)(?:お手数ですが|恐れ入りますが|すみません)、(?=[ぁ-んァ-ヶ一-龯])/gm, "$1"],
+    [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?)ご(確認|検討|対応|報告|連絡)ください。$/gm, "$1$2して。"],
+  ];
+
+  function once(text, level, options, changes) {
     if (level !== "light" && level !== "max") level = "balanced";
     options = options || {};
-    if (options.preset !== undefined && options.preset !== "email" && options.preset !== "chat")
-      throw new RangeError("Unknown preset (email|chat)");
+    if (options.preset !== undefined && options.preset !== "email" && options.preset !== "chat" && options.preset !== "coding")
+      throw new RangeError("Unknown preset (email|chat|coding)");
     if (/[\0\uFFFD\uE000-\uE003]/.test(text)) return text;
     var protectedSpans = [];
     var words = options.protectWords !== undefined ? options.protectWords : (options.preset === "email" ? email : options.preset === "chat" ? chat : []);
@@ -430,6 +488,7 @@
         !dict.every(p => Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string")) return text;
     var masked = mask(text, words, protectedSpans);
     if (masked === null) return text;
+    if (options.preset === "coding") return restore(applyRules(masked, CODING), protectedSpans, dict, text, masked, changes);
     var work = applyRules(masked, LIGHT);
     work = applyRules(work, ENGLISH);
     if (level !== "light") work = applyRules(work, BALANCED);

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Preserved indirect Japanese requests with に-marked actors and fixed repeated-pass changes such as adjacent greetings. Standard compression verifies stability within four passes and keeps repeated instructions. Custom dictionaries remain single-pass.
+- Added the conservative `coding` preset for Japanese technical Markdown to the API, CLI and MCP. Updated benchmark tables and expanded meaning-preservation tests.
 - Added offline Node.js `countTokens()`, optional js-tiktoken encodings and custom counters, measured CLI and captured command statistics, and opt-in `--token-guard` fallback.
 - Added command-aware Git, test, TypeScript, ESLint and numbered search previews, automatic report detection in `crush()`, and synthetic retention benchmarks (`npm run benchmark:formatters`).
 - Added the `jtt` alias and `run` command with separate bounded stdout/stderr previews, terminal passthrough and optional byte statistics.
