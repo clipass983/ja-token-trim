@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added workspace-scoped MCP file previews with numbered outlines, grouped literal search, supplied Git diff summaries and compression statistics. File access defaults to the server working directory with sensitive names and symlinks denied.
 - Preserved indirect Japanese requests with に-marked actors and fixed repeated-pass changes such as adjacent greetings. Standard compression verifies stability within four passes and keeps repeated instructions. Custom dictionaries remain single-pass.
 - Added the conservative `coding` preset for Japanese technical Markdown to the API, CLI and MCP. Updated benchmark tables and expanded meaning-preservation tests.
 - Added offline Node.js `countTokens()`, optional js-tiktoken encodings and custom counters, measured CLI and captured command statistics, and opt-in `--token-guard` fallback.

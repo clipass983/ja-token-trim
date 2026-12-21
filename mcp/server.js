@@ -7,7 +7,9 @@ const { compress, estimateTokens } = require("../src/compress.js");
 
 const { crush, retrieve } = require("../src/crush");
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const workspace = require("./workspace");
 const TOOLS = [
+  ...workspace.tools,
   {
     name: "crush_context",
     description: "Summarize agent output. Returns JSON with text, counts and a process-local retrieval id.",
@@ -61,10 +63,10 @@ function send(obj) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 const maxLine = 4 * 1024 * 1024;
 async function serve() {
   let line = "", oversized = false;
-  function finish() {
+  async function finish() {
     try {
       if (oversized) send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request exceeds 4 Mi UTF-16 units" } });
-      else handle(line);
+      else await handle(line);
     } catch {
       send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
     }
@@ -75,18 +77,18 @@ async function serve() {
     const parts = chunk.split(/\r|\n/);
     for (let i = 0; i < parts.length; i++) {
       if (i) {
-        finish();
+        await finish();
         if (process.stdout.writableNeedDrain) await once(process.stdout, "drain");
       }
       if (line.length + parts[i].length > maxLine) oversized = true;
       if (!oversized) line += parts[i];
     }
   }
-  finish();
+  await finish();
 }
 serve();
 
-function handle(line) {
+async function handle(line) {
   if (!line.trim()) return;
   let msg;
   try { msg = JSON.parse(line); } catch {
@@ -123,6 +125,17 @@ function handle(line) {
     }
     if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat", "coding"].includes(a.preset))) {
       send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email, chat or coding preset for prompt compression only" } });
+      return;
+    }
+    const tool = workspace.tools.find(t => t.name === name);
+    if (tool) {
+      try {
+        const text = await workspace.run(tool, a);
+        send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      } catch (error) {
+        const message = error.code ? "File unavailable or invalid" : error.message;
+        send({ jsonrpc: "2.0", id, error: { code: -32602, message } });
+      }
       return;
     }
     if (name === "crush_context" || name === "retrieve_original") {
