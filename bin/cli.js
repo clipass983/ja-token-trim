@@ -11,6 +11,8 @@ const { compress, compressWithDiff, estimateTokens } = require("../src/compress.
 
 const { crush } = require("../src/crush");
 const args = process.argv.slice(2);
+if (args[0] === "run" && args.length > 1 && args[1].startsWith("--"))
+  return require("./run")(args.slice(1), usage);
 let clearing = false, crushing = false, level = "balanced", stats = false, audit = false, json = false;
 let check = false, diff = false, threshold, preset;
 const files = [];

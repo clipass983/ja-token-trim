@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Added the `jtt` alias and `run` command with separate bounded stdout/stderr previews, terminal passthrough and optional byte statistics.
+
 ## 0.6.1 (2026-12-21)
 - `crush()` now checks the 50 MiB cache limit before JSON parsing, hashing or splitting, so oversized explicit-JSON input is rejected with `RangeError` without running `JSON.parse` on it.
 - Fixed a tokenizer stack overflow on a top-level JSON string at the cache limit.

@@ -51,6 +51,28 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # 書き換えず削減見込み
 npx -y --package=ja-token-trim ja-token-trim-mcp                        # MCPサーバー
 ```
 
+### コマンド出力のプレビュー
+
+標準入力をリダイレクトする場合は `jtt run -- git diff`、端末では
+`jtt run --capture --level balanced --stats -- git diff`（標準入力を閉じる）を使います。
+標準入力が端末なら既定でそのまま実行します。対話操作やバイナリの完全保持には
+`--raw` を指定してください。取得時はパイプ接続のため、子側の色や進捗表示が変わる場合があります。
+
+stdout と stderr を別々に各 256 KiB まで EOF まで保持し、`crush()` で要約します。
+上限を超えると保持分から順に原文を流します。不正な UTF-8、NUL 等の制御文字、
+ANSI エスケープを含む場合や圧縮失敗時、文字数・バイト数の両方が減らない場合も原文を返します。
+表示可能な文字だけのバイナリは判別できません。出力タイミングは変わり得ます。
+ディスク保存・取得 ID はないため、必要な原文は別途保存してください。
+`--level light|balanced|max` は文章用（既定 balanced）、`--stats` はバイト数または
+素通しの旨を stderr に追記します。
+
+子の終了コードを維持します（コマンドなしは 127）。Linux/macOS では INT・TERM・HUP を転送し、
+子の終了シグナルを自身にも送ります。Windows ではシグナル対応に制約があります。
+`--` 以降はシェルを介さず渡します。呼び出し元で引用し、Windows の .cmd は
+.exe や `node script.js` での実行を推奨します。導入前に `command -v jtt` または
+`where.exe jtt` で名前の競合を確認できます。`ja-token-trim run` も同じ動作です。
+run というファイルには `ja-token-trim -- run` を使います。
+
 ES modules (Node.js 18+)
 
 ```js

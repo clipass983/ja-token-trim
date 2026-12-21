@@ -52,6 +52,29 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # report savings, don't rewrite
 
 Levels: `light` (cushion phrases + polite request shortening), `balanced` (+ redundancy, sentence-final politeness), `max` (+ particle dropping; most aggressive).
 
+## Preview command output
+
+`jtt run -- git diff` captures output when stdin is redirected. At a terminal, use
+`jtt run --capture --level balanced --stats -- git diff` to close stdin and capture.
+TTY stdin defaults to direct passthrough for interactive programs. Use `--raw` to
+force passthrough for interactive tools or exact binary data. Captured commands
+see pipes, so their own color and progress behavior may change.
+
+Each stream stays separate. Up to 256 KiB per stream is buffered until EOF for
+a lossy `crush()` preview. Larger streams flush the prefix and continue unchanged.
+Invalid UTF-8, binary controls (including NUL), ANSI escapes, compression errors
+and results no shorter in characters or bytes keep the original bytes. Printable
+binary can look like text. No disk cache or retrieval IDs. Save originals separately.
+`--level light|balanced|max` affects prose (default balanced). Optional `--stats`
+appends byte counts or passthrough status to stderr. Stream timing can change.
+
+The child exit status is preserved (missing command 127). Linux/macOS forward
+INT, TERM and HUP and re-raise child signals. Windows signal handling is limited.
+Arguments after `--` go directly to the executable. Quote for your calling shell.
+On Windows prefer an .exe or `node script.js` over .cmd shims.
+Check for alias conflicts with `command -v jtt` or `where.exe jtt` before installing.
+The full name `ja-token-trim run` works too. Use `ja-token-trim -- run` for a file named run.
+
 ## Library
 
 ES modules (Node.js 18+)
