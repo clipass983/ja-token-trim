@@ -1,44 +1,50 @@
 "use strict";
 
-const { createHash } = require("node:crypto");
+const { createHash, createHmac, randomBytes } = require("node:crypto");
 const { compress, estimateTokens } = require("./compress");
 
-const cache = new Map();
 const limit = 50 * 1024 * 1024;
-let bytes = 0;
+function createCache(identify) {
+  const cache = new Map();
+  let bytes = 0;
 
-function remember(text) {
-  const size = text.length * 2;
-  const id = createHash("sha256").update(text, "utf16le").digest("hex").slice(0, 16);
-  if (cache.has(id)) {
-    if (cache.get(id) !== text) throw new Error("Cache ID collision");
-    cache.delete(id);
-  } else {
-    bytes += size;
-    while (cache.size >= 200 || bytes > limit) {
-      const oldest = cache.keys().next().value;
-      bytes -= cache.get(oldest).length * 2;
-      cache.delete(oldest);
+  function remember(text) {
+    const size = text.length * 2;
+    const id = identify(text);
+    if (cache.has(id)) {
+      if (cache.get(id) !== text) throw new Error("Cache ID collision");
+      cache.delete(id);
+    } else {
+      bytes += size;
+      while (cache.size >= 200 || bytes > limit) {
+        const oldest = cache.keys().next().value;
+        bytes -= cache.get(oldest).length * 2;
+        cache.delete(oldest);
+      }
     }
+    cache.set(id, text);
+    return id;
   }
-  cache.set(id, text);
-  return id;
-}
 
-function retrieve(id, range) {
-  if (typeof id !== "string") throw new TypeError("Expected string id");
-  if (range !== undefined && (!Number.isSafeInteger(range?.start) ||
-      !Number.isSafeInteger(range?.end) || range.start < 1 || range.end < range.start)) {
-    throw new RangeError("Expected 1-based inclusive {start, end}");
+  function retrieve(id, range) {
+    if (typeof id !== "string") throw new TypeError("Expected string id");
+    if (range !== undefined && (!Number.isSafeInteger(range?.start) ||
+        !Number.isSafeInteger(range?.end) || range.start < 1 || range.end < range.start)) {
+      throw new RangeError("Expected 1-based inclusive {start, end}");
+    }
+    const text = cache.get(id);
+    if (text === undefined) return undefined;
+    cache.delete(id);
+    cache.set(id, text);
+    if (!range) return text;
+    const lines = text.split("\n");
+    return lines.slice(range.start - 1, range.end).join("\n").replace(/\r$/, "");
   }
-  const text = cache.get(id);
-  if (text === undefined) return undefined;
-  cache.delete(id);
-  cache.set(id, text);
-  if (!range) return text;
-  const lines = text.split("\n");
-  return lines.slice(range.start - 1, range.end).join("\n").replace(/\r$/, "");
+
+  return { remember, retrieve };
 }
+const { remember, retrieve } = createCache(text =>
+  createHash("sha256").update(text, "utf16le").digest("hex").slice(0, 16));
 
 const issue = /error|warn|fatal|fail|exception|panic|critical|\bnot ok\b|\b(?:err|enoent|eacces|econnrefused|timeout|aborted|killed)\b|[✕✗✖×❌]|\b(?:exit(?:ed)?(?:\s+with)?(?:[\s_-]*(?:code|status))?|return[_ -]?code)["'\s:=_(-]*[1-9]\d*|\b(?:http(?:\/[\d.]+)?|status(?:[_-]?code)?|code)["'\s:=_-]+[45]\d\d\b|エラー|警告|失敗|異常|障害/i;
 const stamp = /^\[?(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?\]?\s*/;
@@ -528,7 +534,7 @@ function fit(text, max, mark) {
 
 const kinds = ["csv","tsv","diff","stack","json","log","grep","files","code","table","prose"];
 const { format } = require("./formatters");
-function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} = {}, retrieval) {
+function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} = {}, retrieval, store = remember) {
   if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1))
     throw new RangeError("budget must be a positive safe integer");
   if (typeof text !== "string") throw new TypeError("Expected string text");
@@ -538,7 +544,7 @@ function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} 
     throw new RangeError("maxChars must be an integer >= 48");
   if (text.length * 2 > limit) throw new RangeError("Original exceeds 50 MiB UTF-16 cache capacity");
   if (kind === "json") JSON.parse(text);
-  const id = remember(text);
+  const id = store(text);
   const mark = detail => "[... " + detail + ", id=" + id + "]";
   const lines = text.split("\n");
   let out;
@@ -573,7 +579,10 @@ function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} 
 }
 
 function crush(text, options) {
-  const steps = preview(text, options);
+  return finish(preview(text, options));
+}
+
+function finish(steps) {
   let step = steps.next();
   while (!step.done) step = steps.next(estimateTokens(step.value));
   return step.value;
@@ -582,3 +591,14 @@ function crush(text, options) {
 module.exports = { crush, retrieve };
 // Internal iterator for the asynchronous CLI counter.
 Object.defineProperty(module.exports, "preview", { value: preview });
+
+// Session-local identifiers must also appear in inline omission markers.
+Object.defineProperty(module.exports, "createSession", { value() {
+  const key = randomBytes(32);
+  const cache = createCache(text =>
+    createHmac("sha256", key).update(text, "utf16le").digest("base64url").slice(0, 16));
+  return {
+    crush: (text, options) => finish(preview(text, options, undefined, cache.remember)),
+    retrieve: cache.retrieve,
+  };
+} });

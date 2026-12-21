@@ -74,29 +74,49 @@ test("inclusive ranges, validation, and LRU touch on read", () => {
 test("CLI crush uses stderr for stats", () => {
   const input = sample("build.txt");
   const child = run("../bin/cli.js",input,"--crush");
-  assert.equal(child.stdout.trimEnd(),crush(input).text.trimEnd());
-  assert.match(child.stderr,/log .*chars/);
+  assert.equal(child.status,0);
+  assert.equal(child.stdout,crush(input).text);
+  assert(child.stderr.includes("id="+crush(input).id));
+  assert(child.stderr.includes(input.length+" -> "+child.stdout.length+" chars"));
 });
 
-test("MCP survives malformed calls and retrieves from the same process", () => {
+function checkMcpPreview(actual, expected) {
+  assert.match(actual.id, /^[A-Za-z0-9_-]{16}$/);
+  assert.notEqual(actual.id, expected.id);
+  assert.deepEqual(actual, {...expected, id:actual.id, text:expected.text.replaceAll(expected.id,actual.id)});
+}
+
+test("MCP retrieves only with a live session id", {timeout:10000}, async t => {
   const text = sample("build.txt");
-  const id = crush(text).id;
-  const calls = [
-    ["crush_context",{text}],
-    ["retrieve_original",{id,range:null}],
-    ["crush_context",{text:7}],
-    ["retrieve_original",{id:"missing"}],
-    ["retrieve_original",{id,range:{start:1,end:2}}],
-    ["retrieve_original",{id}],
-    ["estimate_tokens",{text:"hello"}],
-  ].map(([name,args],i) => JSON.stringify({jsonrpc:"2.0",id:i,method:"tools/call",params:{name,arguments:args}}));
-  const replies = run("../mcp/server.js",calls.join("\n")).stdout.trim().split("\n").map(JSON.parse);
-  const content = i => replies[i].result.content[0].text;
-  assert.deepEqual(JSON.parse(content(0)),crush(text));
-  for (const i of [1,2,3]) assert.equal(replies[i].error.code,-32602);
-  assert.equal(content(4),text.split("\n").slice(0,2).join("\n"));
-  assert.equal(content(5),text);
-  assert.equal(content(6),"1");
+  const { PassThrough } = require("node:stream");
+  const input = new PassThrough(), output = new PassThrough();
+  const serving = require("../mcp/server")(input, output);
+  t.after(() => output.end());
+  const lines = require("node:readline").createInterface({input:output})[Symbol.asyncIterator]();
+  let seq = 0;
+  async function call(name,args) {
+    input.write(JSON.stringify({id:++seq,method:name ? "tools/call" : "initialize",
+      params:name ? {name,arguments:args} : {}})+"\n");
+    const reply = JSON.parse((await lines.next()).value);
+    assert.equal(reply.id,seq);
+    return reply.error?.code ?? reply.result.content?.[0].text;
+  }
+  const preview = JSON.parse(await call("crush_context",{text}));
+  checkMcpPreview(preview,crush(text));
+  const {id} = preview;
+  assert.equal(await call("retrieve_original",{id,range:null}),-32602);
+  assert.equal(await call("crush_context",{text:7}),-32602);
+  for (const guess of ["missing",crush(text).id]) assert.equal(await call("retrieve_original",{id:guess}),-32602);
+  assert.equal(await call("retrieve_original",{id,range:{start:1,end:2}}),text.split("\n").slice(0,2).join("\n"));
+  assert.equal(await call("retrieve_original",{id}),text);
+  assert.equal(await call("estimate_tokens",{text:"hello"}),"1");
+  const file = JSON.parse(await call("read_compressed_file",{path:"package.json"}));
+  assert.equal(await call("retrieve_original",{id:file.id}),fs.readFileSync("package.json","utf8"));
+  await call();
+  assert.notEqual(JSON.parse(await call("crush_context",{text})).id,id);
+  for (const old of [id,file.id]) assert.equal(await call("retrieve_original",{id:old}),-32602);
+  input.end();
+  await serving;
 });
 
 test("all synthetic previews mark omissions with the correct cache id", () => {
@@ -172,7 +192,7 @@ test("budgets include a complete marker, token estimates and no split surrogate"
   assert.match(crush(text,{maxChars:80}).text,/ERROR urgent/);
   const response = run("../mcp/server.js",JSON.stringify({id:1,method:"tools/call",
     params:{name:"crush_context",arguments:{text, maxChars:80}}}));
-  assert.deepEqual(JSON.parse(JSON.parse(response.stdout).result.content[0].text),crush(text,{maxChars:80}));
+  checkMcpPreview(JSON.parse(JSON.parse(response.stdout).result.content[0].text),crush(text,{maxChars:80}));
 });
 
 test("CLI cache round trips across processes, expires and rejects unsafe entries", () => {

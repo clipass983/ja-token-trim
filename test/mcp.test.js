@@ -8,7 +8,7 @@ const root = path.join(tmp,"project");
 const write = (name,text) => fs.writeFileSync(path.join(root,name), text);
 const original = "export class Example {\r\n" + "  // needle 日本語\r\n".repeat(10) +
   "}\r\nfunction run(x) {\r\n  return x;\r\n}\r\n";
-const denied = [".env",".env.local","nested/.EnV.PrOd","nested/.GiT/config","id_rsa","cert.pem","test.KEY","id_rsa.pub","credentials.json",".git/config"];
+const denied = [".npmrc","nested/.NPMRC",".aws/credentials","nested/.ENV","ID_RSA.backup","id_ed25519","nested/.aws/config",".env",".env.local","nested/.EnV.PrOd","nested/.GiT/config","id_rsa","cert.pem","test.KEY","id_rsa.pub","credentials.json",".git/config"];
 function session(env = {}) {
   const requests = [], checks = [];
   function call(name,args,verify) {
@@ -43,6 +43,7 @@ function session(env = {}) {
 try {
   fs.mkdirSync(path.join(root,".git"),{recursive:true});
   fs.mkdirSync(path.join(root,"nested",".GiT"),{recursive:true});
+  for (const name of denied) fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});
   write("empty","");
   write("invalid",Buffer.from([255,254]));
   write("literal","(a+)+$");
@@ -54,6 +55,17 @@ try {
   write("../outside","needle outside");
   fs.symlinkSync(tmp,path.join(root,"escape"),"junction");
   fs.symlinkSync(path.join(root,"escape"),path.join(root,"chain"),"junction");
+  const links = [];
+  if (process.platform !== "win32") {
+    for (const [name,target] of Object.entries({internal:"example.js",external:"../outside",broken:"missing"})) {
+      fs.symlinkSync(target,path.join(root,name));
+      links.push(name);
+    }
+    for (const name of ["nested\\example.js","%2e%2e%2foutside"]) {
+      write(name,"needle secret");
+      links.push(name);
+    }
+  }
   const files = fs.readdirSync(root);
   const {call,oversized,run} = session();
   call(null,{},tools => {
@@ -65,25 +77,26 @@ try {
   let preview;
   call("read_compressed_file",file,out => {
     preview = JSON.parse(out);
-    assert.equal(preview.id,id);
+    assert.notEqual(preview.id,id);
     assert.equal(preview.kind,"outline");
     assert.equal(preview.text,"1: export class Example\n13: function run(x)");
   });
-  call("retrieve_original",{id,range:{start:13,end:14}},out => assert.equal(out,"function run(x) {\r\n  return x;"));
+  call("retrieve_original",{id,range:{start:13,end:14}});
   call("compression_stats",file,out => {
     const stats = JSON.parse(out);
     assert.deepEqual(stats.chars,{before:original.length,after:preview.text.length});
     assert.equal(stats.estimatedTokens.after,preview.crushedTokens);
     assert(!stats.measuredTokens);
   });
-  call("search_compressed",{pattern:"needle"},out => {
+  for (const glob of ["**", "*"]) call("search_compressed",{pattern:"needle",glob},out => {
     assert.equal(out.split("example.js").length,2);
     assert(out.includes("2:   // needle 日本語"));
     assert.equal(out.split("needle").length,13);
   });
+  for (const glob of [path.join(tmp,"*"),"**/*","../*"]) call("search_compressed",{pattern:"needle",glob});
   call("search_compressed",{pattern:"needle",glob:"*.txt"},out => assert.equal(out,'"other.txt"\n1: needle\n2: needle\n'));
   call("search_compressed",{...file,pattern:"needle",maxChars:48},out => assert(out.length <= 48 && out.endsWith("[... truncated]")));
-  for (const path of [...denied,"../outside","x/../example.js",tmp,"escape/outside","chain/outside","..\\outside","%2e%2e/outside","x\0y"]) {
+  for (const path of [...denied,...links,"escape/../example.js","escape/./outside/","nested/.GiT/./config/","../outside/.",tmp+"/outside","../outside","x/../example.js",tmp,"escape/outside","chain/outside","..\\outside","%2e%2e/outside","x\0y"]) {
     call("read_compressed_file",{path});
     call("compression_stats",{path});
     call("search_compressed",{path,pattern:"needle"});
@@ -111,9 +124,25 @@ try {
     assert(diff.text.includes("+new") && diff.text.length < text.length);
   });
   oversized();
-  call("retrieve_original",{id},out => assert.equal(out,original));
+  call("retrieve_original",{id});
   run();
   assert.deepEqual(fs.readdirSync(root),files);
+  const alias = path.join(tmp,"alias");
+  fs.symlinkSync(root,alias,"junction");
+  for (const dir of [alias,root+path.sep]) {
+    const second = session({JTT_WORKSPACE:dir});
+    second.call("read_compressed_file",{path:"./example.js"},out => assert.notEqual(JSON.parse(out).id,preview.id));
+    second.call("retrieve_original",{id:preview.id});
+    second.call("git_diff_summary",{path:"example.js"});
+    second.run();
+  }
+  for (const dir of [path.parse(root).root,path.join(root,"missing"),path.join(root,"empty")]) {
+    const previous = process.env;
+    try {
+      process.env = {...previous,JTT_WORKSPACE:dir};
+      assert.notEqual(execute("../mcp/server","").status,0);
+    } finally { process.env = previous; }
+  }
   const override = session({JTT_ALLOW_SENSITIVE:"1"});
   override.call("read_compressed_file",{path:".env"},out => assert.equal(JSON.parse(out).text,"needle secret"));
   override.call("read_compressed_file",{path:"escape/outside"});
@@ -143,3 +172,46 @@ try {
   scans.run();
   console.log("MCP workspace tests passed");
 } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+
+require("node:test")("workspace checks precede descriptor reads", async t => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"jtt-race-"));
+  const workspace = path.join(dir,"project");
+  fs.mkdirSync(workspace);
+  const previous = process.env;
+  t.after(() => {
+    process.env = previous;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  process.env = {...previous,JTT_WORKSPACE:workspace,JTT_ALLOW_SENSITIVE:"0"};
+  const { tools, run } = require("../mcp/workspace");
+  const read = file => run(tools.find(tool => tool.name === "read_compressed_file"),{path:file},
+    require("../src/crush").crush);
+  const file = path.join(workspace,"safe");
+  const outside = path.join(dir,"outside");
+  fs.writeFileSync(file,"public");
+  fs.writeFileSync(outside,"secret");
+  const upper = path.join(dir,"PROJECT","safe");
+  if (process.platform === "win32") assert.equal(JSON.parse(await read(upper)).text,"public");
+  else await assert.rejects(read(upper),/Outside/);
+  for (const name of [".ENV",".Git/config",".NpMrC"]) await assert.rejects(read(name),/Sensitive/);
+
+  const { lstatSync, openSync, readSync, readlinkSync } = fs;
+  t.after(() => Object.assign(fs,{lstatSync,openSync,readSync,readlinkSync}));
+  // Simulate the lstat result Node supplies for a directory junction.
+  fs.lstatSync = (name,...args) => path.basename(name) === "junction"
+    ? {isSymbolicLink:()=>true} : lstatSync(name,...args);
+  await assert.rejects(read("junction/safe"),/Symlink/);
+  fs.lstatSync = lstatSync;
+  let reads = 0;
+  fs.readSync = (...args) => { reads++; return readSync(...args); };
+  fs.openSync = (name,...args) => openSync(path.basename(name) === "safe" ? outside : name,...args);
+  await assert.rejects(read("safe"),/File changed/);
+  const search = tools.find(tool => tool.name === "search_compressed");
+  assert.equal(await run(search,{pattern:"secret",glob:"**"}),"");
+  fs.openSync = openSync;
+  if (process.platform === "linux") {
+    fs.readlinkSync = () => outside;
+    await assert.rejects(read("safe"),/File changed/);
+  }
+  assert.equal(reads,0);
+});

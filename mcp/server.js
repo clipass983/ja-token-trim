@@ -5,7 +5,7 @@
 const { once } = require("node:events");
 const { compress, estimateTokens } = require("../src/compress.js");
 
-const { crush, retrieve } = require("../src/crush");
+const { createSession } = require("../src/crush");
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const workspace = require("./workspace");
 const TOOLS = [
@@ -57,28 +57,29 @@ const TOOLS = [
   },
 ];
 
-function send(obj) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 
 // Bound buffering even when a client never terminates an oversized line.
 const maxLine = 4 * 1024 * 1024;
-async function serve() {
+async function serve(input, output) {
+  let session = createSession();
+  const send = obj => output.write(JSON.stringify(obj) + "\n");
   let line = "", oversized = false;
   async function finish() {
     try {
       if (oversized) send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request exceeds 4 Mi UTF-16 units" } });
-      else await handle(line);
+      else await handle(line, send, session);
     } catch {
       send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
     }
     line = "";
     oversized = false;
   }
-  for await (const chunk of process.stdin.setEncoding("utf8")) {
+  for await (const chunk of input.setEncoding("utf8")) {
     const parts = chunk.split(/\r|\n/);
     for (let i = 0; i < parts.length; i++) {
       if (i) {
         await finish();
-        if (process.stdout.writableNeedDrain) await once(process.stdout, "drain");
+        if (output.writableNeedDrain) await once(output, "drain");
       }
       if (line.length + parts[i].length > maxLine) oversized = true;
       if (!oversized) line += parts[i];
@@ -86,9 +87,10 @@ async function serve() {
   }
   await finish();
 }
-serve();
+if (require.main === module) serve(process.stdin, process.stdout);
+module.exports = serve;
 
-async function handle(line) {
+async function handle(line, send, session) {
   if (!line.trim()) return;
   let msg;
   try { msg = JSON.parse(line); } catch {
@@ -109,6 +111,7 @@ async function handle(line) {
     return;
   }
   if (method === "initialize") {
+    Object.assign(session, createSession());
     send({ jsonrpc: "2.0", id, result: {
       protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
       capabilities: { tools: {} },
@@ -130,7 +133,7 @@ async function handle(line) {
     const tool = workspace.tools.find(t => t.name === name);
     if (tool) {
       try {
-        const text = await workspace.run(tool, a);
+        const text = await workspace.run(tool, a, session.crush);
         send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       } catch (error) {
         const message = error.code ? "File unavailable or invalid" : error.message;
@@ -140,7 +143,7 @@ async function handle(line) {
     }
     if (name === "crush_context" || name === "retrieve_original") {
       try {
-        const text = name === "crush_context" ? JSON.stringify(crush(a.text, a)) : retrieve(a.id, a.range);
+        const text = name === "crush_context" ? JSON.stringify(session.crush(a.text, a)) : session.retrieve(a.id, a.range);
         if (text === undefined) throw new Error("Unknown or evicted id");
         send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       } catch (error) {
