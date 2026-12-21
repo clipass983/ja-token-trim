@@ -159,7 +159,10 @@ The full name `ja-token-trim run` works too. Use `ja-token-trim -- run` for a fi
 
 Try `jtt run --capture -- git show` or `jtt run --capture -- rg -n TODO src`.
 Git previews keep edits and hunk locations, group status paths and shorten ordinary
-commit bodies. Jest, Vitest, pytest and Node test previews count passes and keep
+commit bodies. Default git log retains dates and paths. Git show keeps the commit header with the patch.
+npm, pnpm and Yarn install/build previews count repeated progress lines and retain diagnostics and summaries.
+The same rules cover common webpack, Vite and Next.js progress lines. Find and rg --files group all basenames by directory.
+Jest, Vitest, pytest, Node, Cargo and Go test previews count passes and keep
 failure details and summaries. TypeScript groups diagnostics by file and counts
 duplicates. ESLint groups by file and rule. Numbered rg/grep results keep up to
 20 matches per file plus diagnostics and referenced locations, with omission counts.
@@ -167,6 +170,33 @@ duplicates. ESLint groups by file and rule. Numbered rg/grep results keep up to
 
 Synthetic previews (`npm run benchmark:formatters`, characters before → after)
 measured diff 2,802 → 220, Jest 3,086 → 168, tsc 5,199 → 759 and rg 3,514 → 383.
+
+#### Expanded benchmark
+
+`npm run benchmark:expanded` uses balanced compression for Japanese and crush for tool output.
+Realistic examples are fictional. The guide follows AGENTS.md / CLAUDE.md conventions.
+Synthetic logs include repeated progress and diagnostics. Reductions use UTF-16 characters,
+estimated tokens and measured js-tiktoken counts (skipped when unavailable).
+Checks count retained strings. Timing is the median of five warm runs excluding token measurement and varies by machine.
+
+| Input | Type | Chars | Est. | o200k_base | Checks | ms |
+|---|---|---:|---:|---:|---:|---:|
+| short | realistic | 23.1% | 30.6% | 19.6% | 2/2 | 0.31 |
+| spec | realistic | 8.0% | 8.7% | 3.8% | 3/3 | 0.24 |
+| guide | realistic | 14.2% | 17.3% | 7.0% | 7/7 | 0.17 |
+| cargo | synthetic | 99.9% | 99.9% | 99.8% | 5/5 | 5.05 |
+| go | synthetic | 88.3% | 88.3% | 75.5% | 4/4 | 2.13 |
+| build | synthetic | 75.8% | 75.8% | 58.4% | 4/4 | 0.71 |
+| ts | synthetic | 91.9% | 91.9% | 91.5% | 4/4 | 2.92 |
+| search | synthetic | 84.7% | 84.7% | 86.5% | 3/3 | 2.52 |
+| diff | synthetic | 75.1% | 75.0% | 62.4% | 3/3 | 0.06 |
+| json | synthetic | 96.5% | 96.4% | 96.2% | 4/4 | 1.28 |
+| source | synthetic | 67.5% | 67.5% | 67.2% | 3/3 | 0.68 |
+| session | synthetic | 86.5% | 86.4% | 86.0% | 24/24 | 6.53 |
+
+The session runs guide, search, source, diff, TS and build in sequence. Counting a retrieval of source lines 2–8 brings character savings to 86.4%.
+Go, build and TS fell within the 70–95% character target for redundant logs. Cargo exceeded it.
+The Japanese spec missed the 30–40% target. String checks cannot establish semantic equivalence.
 All 24 retention checks passed.
 
 ## Library

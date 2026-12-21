@@ -2,14 +2,21 @@
 
 function commandFormat([exe, ...args]) {
   let name = exe.split(/[\\/]/).pop().replace(/\.(exe|cmd)$/, "");
+  if (/^(npm|pnpm|yarn)$/.test(name)) {
+    const task = args[0] === "run" ? args[1] : args[0];
+    if (/^(i|install|ci|add|build)$/.test(task) || (!task && name !== "npm")) return "build";
+    if (/^(test|t)$/.test(task)) return "tests";
+  }
   if (/^(npx|pnpm|yarn|bunx)$/.test(name)) name = args.shift();
+  if (/^(webpack|vite|next)$/.test(name)) return "build";
+  if (name === "find" || (name === "rg" && args.includes("--files"))) return "files";
   if (name === "git") {
     const sub = args.find(a => /^(diff|status|log|show)$/.test(a));
-    return sub === "show" ? "log" : sub;
+    return sub;
   }
   if (/^(jest|vitest|pytest|py\.test)$/.test(name) ||
       (name === "node" && args.includes("--test")) ||
-      (/^(npm|cargo|go)$/.test(name) && /^(test|t)$/.test(args[0])) ||
+      (/^(cargo|go)$/.test(name) && /^(test|t)$/.test(args[0])) ||
       (/^python3?$/.test(name) && args.includes("pytest"))) return "tests";
   if (/^(grep|rg)$/.test(name)) return "search";
   if (name === "tsc" || name === "eslint") return name;
@@ -46,6 +53,13 @@ function status(lines) {
   return out.join("\n");
 }
 
+const detail = /[\d/\\]|\w\.\w/;
+function show(lines, mark, issue, patch) {
+  const start = lines.findIndex(s => /^diff --/.test(s));
+  if (start < 0) return lines.join("\n");
+  return [...lines.slice(0,start), patch(lines.slice(start),mark,detail)].join("\n");
+}
+
 const commit = /^commit ([0-9a-f]{7,64})(?: .*)?$/;
 function log(lines, mark, issue, patch) {
   const out = [];
@@ -59,7 +73,11 @@ function log(lines, mark, issue, patch) {
     if (subject < 1 || block.some(s => issue(s) || /^(Merge:|    Merge\b)|BREAKING|IMPORTANT|SECURITY|CVE-|fixes?\s+#/i.test(s))) {
       out.push(block.join("\n"));
     } else {
-      out.push(block[0].slice(7) + " " + block[subject].trim(), mark((block.length-2)+" metadata/body lines omitted"));
+      const kept = block.filter((s,j) => j && j !== subject &&
+        (/^Author: /.test(s) ? /[\d/\\]/ : detail).test(s));
+      const omitted = block.length-2-kept.length;
+      out.push(block[0].slice(7) + " " + block[subject].trim(), ...kept);
+      if (omitted) out.push(mark(omitted+" metadata/body lines omitted"));
     }
   }
   return out.join("\n");
@@ -70,6 +88,20 @@ function tests(lines, mark, issue) {
   let passed = 0, omitted = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const run = /^=== RUN\s+(\S+)\s*$/.exec(line);
+    const pass = /^--- PASS: (\S+) \(([\d.]+s)\)\s*$/.exec(run ? lines[i+1] : line);
+    if (pass && (!run || pass[1] === run[1]) && !issue(line)) {
+      passed++;
+      if (run) { omitted++; i++; }
+      // The timing and any path or numeric test identifier remain visible.
+      out.push((detail.test(pass[1]) ? pass[1]+" " : "") + pass[2]);
+      continue;
+    }
+    if (/^test .* \.\.\. ok\s*$/.test(line) && detail.test(line)) {
+      if (!issue(line)) passed++;
+      out.push(line);
+      continue;
+    }
     const suite = /^\s*✓\s+(\S.*) \((\d+) tests?\)(?: \d+ms)?\s*$/.exec(line);
     if (issue(line) || /\d+ (?:passed|skipped|failed)\b|# (?:SKIP|TODO)|\.\w+:\d+/.test(line)) { out.push(line); continue; }
     const dots = /^((?:.*\.py )?)(\.{3,})((?:\s*\[ *\d+%\])?\s*)$/.exec(line);
@@ -80,7 +112,7 @@ function tests(lines, mark, issue) {
     } else if (suite) { passed += Number(suite[2]); out.push(suite[1] + " (" + suite[2] + ")"); }
     else if (/^ok\s+\S+\s+(?:[\d.]+s|\(cached\))\s*$/.test(line)) suites.push(line.slice(2).trim());
     else if (/^\s*PASS\s+/.test(line)) suites.push(line.trim().slice(5).trim());
-    else if (/^\s*(?:[✓✔√]\s+|ok \d+ - |test .* \.\.\. ok$)|^.*\.py::[^ ]+ PASSED(?:\s|$)/.test(line)) {
+    else if (/^\s*(?:[✓✔√]\s+|ok \d+ - |test .* \.\.\. ok\s*$)|^.*\.py::[^ ]+ PASSED(?:\s|$)/.test(line)) {
       passed++;
       omitted++;
       // TAP describes a passing case with a subtest header and timing block.
@@ -160,13 +192,48 @@ function search(lines, mark, issue) {
   });
 }
 
-const registry = new Map(Object.entries({status,log,tests,tsc,eslint,search}));
+function files(lines, mark, issue) {
+  if (lines.some(s => s.includes("\0"))) return lines.join("\n");
+  const groups = new Map();
+  for (const line of lines) {
+    const end = Math.max(line.lastIndexOf("/"),line.lastIndexOf("\\"))+1;
+    if (!end || /^find:/.test(line) || issue(line) || end === line.length) add(groups,"",line);
+    else add(groups,line.slice(0,end),line.slice(end));
+  }
+  return render(groups,(dir,names) => !dir ? names.join("\n") :
+    names.length === 1 ? dir+names[0] : dir+"\n  "+names.join("\n  "));
+}
+
+const progress = /^(?:npm (?:http|timing|verbose|info)|Progress:|Resolving|Fetching|Linking|Building|transforming|rendering chunks|computing gzip size|Compiling|Generating static pages|<s> \[webpack\.Progress\]|\[\d+\/\d+\])(?:\s|\.|$)/i;
+function build(lines, mark, issue) {
+  const out = [];
+  for (let i=0; i<lines.length;) {
+    const line = lines[i++];
+    if (!progress.test(line) || issue(line)) { out.push(line); continue; }
+    const prefix = /^(?:Progress: resolved |<s> \[webpack\.Progress\] |Generating static pages |npm http fetch GET )/.exec(line)?.[0];
+    if (prefix && lines[i]?.startsWith(prefix) && lines[i] !== line) {
+      out.push(prefix.trimEnd());
+      i--;
+      while (lines[i]?.startsWith(prefix) && !issue(lines[i])) out.push("  "+lines[i++].slice(prefix.length));
+      continue;
+    }
+    const start = i;
+    while (lines[i] === line) i++;
+    out.push(line);
+    if (i > start) out.push(mark((i-start)+" repeated progress lines omitted"));
+  }
+  return out.join("\n");
+}
+
+const registry = new Map(Object.entries({status,log,show,build,files,tests,tsc,eslint,search}));
 function format(lines, hint, mark, issue, patch) {
   if (hint === "diff") return patch(lines,mark);
   if (!hint) {
     if (lines.some(s => s.length > 65535)) return;
     if (ts.test(lines[0])) hint = "tsc";
     else if (commit.test(lines[0]) && /^Author: /.test(lines[1])) hint = "log";
+    else if (lines.some(s => /^(?:test result: (?:ok|FAILED)\.|--- (?:PASS|FAIL): \S+ \([\d.]+s\)|ok\s+\S+\s+(?:[\d.]+s|\(cached\))\s*$)/.test(s))) hint = "tests";
+    else if (lines.some(s => /^(?:Progress: resolved |npm (?:http|timing|verbose) |vite v\d|<s> \[webpack\.Progress\]|yarn install v)/.test(s))) hint = "build";
     else if (lines[0] === "TAP version 13" || lines.some(s => /^(Tests: +\d|Test Suites: | *Test Files +\d|=+ .* passed in )/.test(s))) hint = "tests";
     else if (/^\S.*:\d+:\d+: /.test(lines[0]) && / \[(Error|Warning)\//.test(lines[0])) hint = "eslint";
     else if (/^\s+\d+:\d+\s+(error|warning)\s+/.test(lines[1])) hint = "eslint";

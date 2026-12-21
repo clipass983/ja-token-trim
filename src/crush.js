@@ -83,7 +83,7 @@ function delimited(lines, kind, mark) {
 }
 
 const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
-function patch(lines, mark) {
+function patch(lines, mark, detail) {
   if (lines.some(s => /^GIT binary patch\r?$/.test(s))) {
     const compact = [];
     let binary = false;
@@ -124,7 +124,7 @@ function patch(lines, mark) {
       if (/^[ -]/.test(line)) oldLeft--;
       if (/^[ +]/.test(line)) newLeft--;
     }
-    if (!inHunk || !line.startsWith(" ") || hasIssue(line)) keep.add(i);
+    if (!inHunk || !line.startsWith(" ") || hasIssue(line) || detail?.test(line)) keep.add(i);
     if (inHunk && /^[+-]/.test(line)) {
       keep.add(i-1);
       keep.add(i+1);

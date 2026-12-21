@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Extended Cargo, Go and Git previews, added package-manager and bundler progress summaries and directory grouping for find and rg --files. Added `npm run benchmark:expanded` with optional o200k_base measurements, retention checks and a six-step session.
 - Added preview-first `jtt init` with Claude Code and Cursor JSON merges, manual Codex and generic MCP snippets, marked agent instructions, backups and tracked uninstall.
 - Added local CLI reduction history with `jtt stats`, day and week filters, JSON, reset and separate tokenizer measurements and retrieval estimates. Recording defaults on. Set `JTT_NO_STATS=1` to opt out or `JTT_STATS_DIR` to change the directory.
 - Added importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with counted omissions, optional measured CLI limits and simultaneous character caps.

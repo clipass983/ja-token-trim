@@ -76,3 +76,38 @@ test("run selects grep even below the omission cap", {skip:process.platform === 
   assert.match(result.stdout,/^.+\n1:hit\n2:hit/);
   assert(!result.stdout.includes("id="));
 });
+
+test("Cargo and verbose Go preserve failure context, timings and numbered paths", () => {
+  for (const [cmd,pass,fail] of [
+    ["cargo test","test module::read ... ok","test read2 ... ok\ntest write ... FAILED\nthread panicked at src/lib.rs:42:9\nleft: 5\nright: 8\ntest result: FAILED. 30 passed"],
+    ["go test -v ./...","=== RUN   TestRead\n--- PASS: TestRead (0.03s)","=== RUN   TestWrite\n    write_test.go:87: expected 9 got 3\n--- FAIL: TestWrite (0.01s)\nFAIL example.org/pkg 0.43s"]
+  ]) {
+    const input = rows(() => pass)+"\n"+fail;
+    const out = check(cmd,input,cmd.startsWith("go") ? "PASS 30" : "PASS 31","30 lines omitted",fail);
+    assert.equal(crush(input).text,out);
+    if (cmd.startsWith("go")) assert.equal(out.match(/0\.03s/g).length,30);
+  }
+  check("go test -v",rows(i => "--- PASS: TestRead"+i+" (0.08s)"),"PASS 30","TestRead23 0.08s");
+  check("go test ./...",rows(i => "ok  example.org/app/pkg"+i+"  1.2s"),"PASS 30 suites","pkg29  1.2s");
+});
+test("package managers and bundlers count repeats and keep diagnostics and totals", () => {
+  const end = "npm WARN deprecated lib@3\nerror in src/app.js:7\nadded 123 packages in 4s";
+  for (const cmd of ["npm ci","npm install","npm run build","pnpm install","pnpm build","yarn","yarn build","webpack","npx vite build","next build"]) {
+    check(cmd,rows(() => "transforming...")+"\n"+end,"29 repeated progress lines omitted",end);
+  }
+  const changing = rows(i => "Progress: resolved "+i+", reused 7, downloaded 2");
+  assert.equal(check("pnpm install",changing,"  23, reused 7", "  29, reused 7"),crush(changing).text);
+});
+test("find groups directories without sampling basenames or splitting diagnostics", () => {
+  for (const cmd of ["find .","rg --files"]) {
+    const input = rows(i => "./src/components/view "+i+".js")+"\nfind: ./private/x: Permission denied";
+    const out = check(cmd,input,"./src/components/\n  view 0.js","find: ./private/x: Permission denied");
+    for (let i=0;i<30;i++) assert(out.includes("view "+i+".js"));
+  }
+});
+test("show retains commit header and significant context, default log keeps dates and paths", () => {
+  const head = "commit abcdef123456\nAuthor: Dev <dev@example.org>\nDate:   Mon Nov 2 12:34:56 2026 +0000\n\n    update\n\n    src/lib.rs version 12\n";
+  const diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,33 +1,33 @@\n limit 42\n src/a.js\n"+rows(() => " unchanged context")+"\n-old\n+new";
+  check("git show",head+diff,head," limit 42"," src/a.js","lines omitted","-old\n+new");
+  check("git log",head+"    ordinary details ".repeat(10),"abcdef123456 update","2026 +0000","src/lib.rs version 12","metadata/body lines omitted");
+});
