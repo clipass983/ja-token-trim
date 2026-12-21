@@ -449,6 +449,6 @@
   }
 
   var api = { compress, compressWithDiff, estimateTokens };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = Object.assign(api, { countTokens: require("./tokenizer").countTokens });
   root.JaTokenTrim = api;
 })(typeof self !== "undefined" ? self : this);

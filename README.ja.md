@@ -42,6 +42,39 @@
 
 ライブラリでは不明なレベルを `balanced` として扱います。CLI と MCP は不正なレベルを拒否します。CLI の入力は NUL 文字を含まない UTF-8 テキストです。全レベルで手順の繰り返しと Markdown の空白を維持します。
 
+### トークン数の実測（2026-12-21）
+
+js-tiktoken 1.0.21 で改行を含む各入力を個別に計測し、合計しました。ガードは無効です。チャット形式の付加分は含みません。エンコーディングによって値が異なるため、各行の入力と出力を比較してください。
+
+| エンコーディング | データ | 入力 | light | balanced | max |
+|---|---|---:|---:|---:|---:|
+| o200k_base | 実用例 (10) | 4603 | 4393 | 4339 | 4296 |
+| o200k_base | 短文 (12) | 1862 | 1646 | 1552 | 1459 |
+| cl100k_base | 実用例 (10) | 6365 | 6042 | 5899 | 5836 |
+| cl100k_base | 短文 (12) | 2768 | 2393 | 2172 | 2044 |
+
+## オフラインでのトークン計測（Node.js、任意）
+
+どちらのエンコーディングも ja-token-trim と同じプロジェクトに js-tiktoken を追加して使えます。コアの実行時依存はゼロです。未指定時の推定方法と `estimateTokens()` は従来どおりです。
+
+```sh
+npm install js-tiktoken
+jtt --tokenizer o200k_base --stats prompt.md
+ja-token-trim --tokenizer cl100k_base --token-guard --stats prompt.md
+jtt run --capture --tokenizer o200k_base --stats -- git diff
+```
+
+```js
+import { countTokens } from "ja-token-trim";
+const n = await countTokens("こんにちは", { tokenizer: "o200k_base" });
+```
+
+非同期 API の `tokenizer` には、非負整数またはその Promise を返す関数も指定できます。CLI と API は作業ディレクトリからの相対パス（例 `./counter.mjs`）にも対応します。関数を default または `countTokens` としてエクスポートしてください。実行者の権限で動くため、信頼できるモジュールだけを指定してください。
+
+既定ではトークン数が増えても警告して圧縮結果を出力します。`--token-guard` を付けると、増加時に入力全体を原文に戻します。`--crush` ではプレビュー上限を超える場合があります。実測時の `--check` は指定したエンコーディングで判定します。処理時間は読み込み後の圧縮と計測の合計です。CLI の区切り文字は計測対象外で、単一入力の実測時は末尾に改行を追加しません。
+
+`run` は取り込んだ標準出力と標準エラーを個別に計測します。直接転送時、256 KiB 超、不正な UTF-8、NUL を含む場合は計測せず転送します。端末では `--capture` を指定してください。
+
 ## 使い方
 
 ```bash

@@ -3,6 +3,7 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { crush } = require("../src/crush");
 const { commandFormat } = require("../src/formatters");
+const { meter, summary } = require("./measure");
 const limit = 256 * 1024;
 
 function preview(bytes, level, formatter) {
@@ -20,7 +21,7 @@ function preview(bytes, level, formatter) {
   return bytes;
 }
 
-async function capture(input, output, level, formatter) {
+async function capture(input, output, level, formatter, measure) {
   let buffer = Buffer.allocUnsafe(limit), size = 0;
   async function write(chunk) {
     if (!output.write(chunk)) await once(output, "drain");
@@ -35,19 +36,36 @@ async function capture(input, output, level, formatter) {
     size += chunk.length;
   }
   if (!buffer || !size) return [size, size];
-  const out = preview(buffer.subarray(0, size), level, formatter);
+  const start = performance.now();
+  const original = buffer.subarray(0, size);
+  let out = preview(original, level, formatter);
+  let tokens;
+  if (measure && !original.includes(0) && Buffer.from(original.toString()).equals(original)) {
+    try {
+      tokens = await measure(original.toString(), out.toString(), start);
+      if (tokens.guarded) out = original;
+    } catch (error) {
+      await write(original);
+      throw error;
+    }
+  }
   await write(out);
-  return [size, out.length];
+  return [size, out.length, tokens];
 }
 
 module.exports = async function run(args, usage) {
   const split = args.indexOf("--");
-  const help = "Usage: jtt run [--level light|balanced|max] [--stats] [--capture|--raw] -- COMMAND [ARGS...]";
+  const help = "Usage: jtt run [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]";
   if (split < 0 || !args[split + 1]) usage(help);
-  let level = "balanced", stats = false, mode;
+  let level = "balanced", stats = false, mode, tokenizer, guard = false;
   for (let i = 0; i < split; i++) {
     const flag = args[i];
     if (flag === "--stats") stats = true;
+    else if (flag === "--token-guard") guard = true;
+    else if (flag === "--tokenizer" || flag.startsWith("--tokenizer=")) {
+      tokenizer = flag === "--tokenizer" ? args[++i] : flag.slice(12);
+      if (!tokenizer || tokenizer.startsWith("-")) usage(help);
+    }
     else if (flag === "--level" || flag.startsWith("--level=")) {
       level = flag === "--level" ? args[++i] : flag.slice(8);
       if (!["light", "balanced", "max"].includes(level)) usage(help);
@@ -56,6 +74,12 @@ module.exports = async function run(args, usage) {
   }
   const formatter = commandFormat(args.slice(split + 1));
   const raw = mode === "--raw" || (!mode && process.stdin.isTTY);
+  if (guard && !tokenizer) usage("--token-guard requires --tokenizer");
+  let measure;
+  if (tokenizer) {
+    try { measure = await meter(tokenizer, guard); }
+    catch (error) { return usage(error.message); }
+  }
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
   const forward = signal => child.kill(signal);
   let child;
@@ -66,11 +90,17 @@ module.exports = async function run(args, usage) {
     for (const signal of signals) process.on(signal, forward);
     const [[code, signal], stdout, stderr] = await Promise.all([
       once(child, "close"),
-      !raw && capture(child.stdout, process.stdout, level, formatter),
-      !raw && capture(child.stderr, process.stderr, level, formatter)
+      !raw && capture(child.stdout, process.stdout, level, formatter, measure),
+      !raw && capture(child.stderr, process.stderr, level, formatter, measure)
     ]);
     if (stats) console.error(raw ? "[jtt] passthrough" :
-      `[jtt] bytes stdout ${stdout.join(" -> ")} stderr ${stderr.join(" -> ")}`);
+      `[jtt] bytes stdout ${stdout.slice(0, 2).join(" -> ")} stderr ${stderr.slice(0, 2).join(" -> ")}`);
+    if (measure && !raw) {
+      for (const [name, [size, , tokens]] of Object.entries({ stdout, stderr })) {
+        if (size && (stats || tokens?.increased))
+          console.error(`[jtt] ${name} ${tokens ? summary(tokens) : "tokens unavailable (passthrough)"}`);
+      }
+    }
     process.exitCode = code ?? 128 + require("node:os").constants.signals[signal];
     if (signal && process.platform !== "win32") {
       for (const stream of [process.stdout, process.stderr])

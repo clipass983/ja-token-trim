@@ -25,3 +25,7 @@ export declare function compressWithDiff(text: string, level?: Level, options?: 
     ratio: number;
   };
 };
+/** Encoding name, trusted local module path or custom counter. */
+export declare function countTokens(text: string, options: {
+  tokenizer: string | ((text: string) => number | Promise<number>);
+}): Promise<number>;

@@ -42,6 +42,39 @@ Token counts and savings are rough estimates. No model tokenizer was run.
 
 At `balanced`, the email thread shrank by 19.1% and the code review by 4.7%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
+### Measured tokens (2026-12-21)
+
+We summed individual prompt counts with js-tiktoken 1.0.21, including file line breaks, with the guard off. Compare each output to its own encoding’s input. Counts vary by encoding and exclude chat framing.
+
+| Encoding | Corpus | Input | light | balanced | max |
+|---|---|---:|---:|---:|---:|
+| o200k_base | realistic (10) | 4603 | 4393 | 4339 | 4296 |
+| o200k_base | short (12) | 1862 | 1646 | 1552 | 1459 |
+| cl100k_base | realistic (10) | 6365 | 6042 | 5899 | 5836 |
+| cl100k_base | short (12) | 2768 | 2393 | 2172 | 2044 |
+
+## Optional offline token counts (Node.js)
+
+Install js-tiktoken alongside ja-token-trim for either encoding. The core has zero runtime dependencies. Without a tokenizer, estimates and `estimateTokens()` stay unchanged.
+
+```sh
+npm install js-tiktoken
+jtt --tokenizer o200k_base --stats prompt.md
+ja-token-trim --tokenizer cl100k_base --token-guard --stats prompt.md
+jtt run --capture --tokenizer o200k_base --stats -- git diff
+```
+
+```js
+import { countTokens } from "ja-token-trim";
+const n = await countTokens("こんにちは", { tokenizer: "o200k_base" });
+```
+
+The async API also accepts a function returning a nonnegative integer or a promise of one. Both interfaces accept a trusted local path such as `./counter.mjs` (relative to the working directory) exporting that function as default or `countTokens`. Custom modules execute with your permissions.
+
+By default, a token increase triggers a warning and the shorter text is still emitted. Add `--token-guard` to keep the whole original input on any increase. With `--crush` this can override the preview cap. Measured `--check` uses the selected encoding. Stats time covers compression and counting after loading. Counts exclude CLI separators. For a single measured input the CLI adds no newline.
+
+`run` measures each captured UTF-8 stream independently, up to 256 KiB. Raw, oversized, invalid UTF-8 and NUL-containing streams pass through without counts. Use `--capture` at a terminal.
+
 ## Install / CLI
 
 ```bash
