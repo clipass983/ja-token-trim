@@ -528,7 +528,9 @@ function fit(text, max, mark) {
 
 const kinds = ["csv","tsv","diff","stack","json","log","grep","files","code","table","prose"];
 const { format } = require("./formatters");
-function crush(text, {kind, formatter, maxChars, level = "balanced"} = {}) {
+function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} = {}, retrieval) {
+  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1))
+    throw new RangeError("budget must be a positive safe integer");
   if (typeof text !== "string") throw new TypeError("Expected string text");
   if (!["light","balanced","max"].includes(level)) throw new RangeError("Unknown level");
   if (kind !== undefined && !kinds.includes(kind)) throw new RangeError("Unknown kind");
@@ -540,7 +542,11 @@ function crush(text, {kind, formatter, maxChars, level = "balanced"} = {}) {
   const mark = detail => "[... " + detail + ", id=" + id + "]";
   const lines = text.split("\n");
   let out;
-  if (kind === undefined) {
+  if (budget !== undefined) {
+    kind ??= detect(text, lines);
+    out = yield* require("./budget")(text, lines, hasIssue, budget, maxChars,
+      retrieval ? retrieval(id) : "retrieve("+id+")");
+  } else if (kind === undefined) {
     kind = detect(text, lines);
     if (formatter || (kind !== "json" && kind !== "diff" && !text.includes("\0") && !fence.test(text))) {
       out = format(lines, formatter, mark, hasIssue, patch);
@@ -566,4 +572,13 @@ function crush(text, {kind, formatter, maxChars, level = "balanced"} = {}) {
   return {text: out, id, originalTokens, crushedTokens, originalChars: text.length, crushedChars: out.length, kind, truncated: out !== text};
 }
 
+function crush(text, options) {
+  const steps = preview(text, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next(estimateTokens(step.value));
+  return step.value;
+}
+
 module.exports = { crush, retrieve };
+// Internal iterator for the asynchronous CLI counter.
+Object.defineProperty(module.exports, "preview", { value: preview });

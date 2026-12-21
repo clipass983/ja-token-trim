@@ -15,11 +15,11 @@ if (args[0] === "run" && args.length > 1 && args[1].startsWith("--"))
   return require("./run")(args.slice(1), usage);
 let clearing = false, crushing = false, level = "balanced", stats = false, audit = false, json = false;
 let check = false, diff = false, threshold, preset;
-const { meter, summary } = require("./measure");
+const { meter, summary, parseBudget, budgetPreview } = require("./measure");
 let tokenizer, guard = false;
 const files = [];
 const diskCache = require("./cache");
-let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars;
+let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars, budget;
 function usage(message) {
   console.error(message);
   process.exit(2);
@@ -54,6 +54,10 @@ for (let i = 0; i < args.length; i++) {
       usage("--max-chars requires an integer >= 48");
     }
   }
+  else if (a === "--budget" || a.startsWith("--budget=")) {
+    budget = parseBudget(a === "--budget" ? args[++i] : a.slice(9), usage);
+    crushing = true;
+  }
   else if (a === "--crush") crushing = true;
   else if (a === "--tokenizer" || a.startsWith("--tokenizer=")) {
     tokenizer = a === "--tokenizer" ? args[++i] : a.slice(12);
@@ -73,7 +77,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\n--budget N ranks lines within N tokens (implies --crush).\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR");
     process.exit(0);
   } else if (a.startsWith("-")) {
     usage(`Unknown option: ${a} (use -- before filenames beginning with -)`);
@@ -83,7 +87,8 @@ async function report(name, text, measure) {
   const start = performance.now();
   const reserved = check && /[\uFFFD\uE000-\uE003]/.exec(text);
   if (reserved) return { name, skipped: true, reason: "U+" + reserved[0].charCodeAt(0).toString(16).toUpperCase() };
-  const result = crushing && crush(text, {level,maxChars});
+  const result = budget ? await budgetPreview(text, {level,maxChars,budget}, measure,
+    id => cacheDir ? "jtt retrieve "+id : "see original") : crushing && crush(text, {level,maxChars});
   if (crushing && cacheDir) diskCache(cacheDir,result.id,text);
   let out = crushing ? result.text : compress(text, level, { preset });
   const measurement = measure && await measure(text, out, start);
@@ -120,7 +125,7 @@ async function main(inputs, measure) {
     else if (audit) {
       console.log(`${r.name}: ${summary(r)} (${r.charsBefore} -> ${r.charsAfter} chars, level=${level})`);
     } else {
-      process.stdout.write(r.out + ((maxChars !== undefined && r === results[results.length - 1]) || (r.measured && results.length === 1) || !r.out || r.out.endsWith("\n") ? "" : "\n"));
+      process.stdout.write(r.out + (((budget || maxChars !== undefined) && r === results[results.length - 1]) || (r.measured && results.length === 1) || !r.out || r.out.endsWith("\n") ? "" : "\n"));
       if (stats || r.increased) console.error(`[ja-token-trim] ${summary(r)}`);
     }
   }
@@ -136,6 +141,7 @@ function readInput(file) {
 }
 
 async function execute() {
+  if (budget && (retrieving || guard)) usage("--budget is incompatible with retrieve and --token-guard");
   if (guard && !tokenizer) usage("--token-guard requires --tokenizer");
   if (tokenizer && (clearing || retrieving || diff)) usage("--tokenizer requires compression");
   if (clearing) {
@@ -164,5 +170,5 @@ async function execute() {
 }
 execute().catch(error => {
   console.error(`ja-token-trim: ${error.message}`);
-  process.exitCode = check || diff ? 2 : 1;
+  process.exitCode = check || diff || budget ? 2 : 1;
 });

@@ -3,7 +3,7 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { crush } = require("../src/crush");
 const { commandFormat } = require("../src/formatters");
-const { meter, summary } = require("./measure");
+const { meter, summary, parseBudget, budgetPreview } = require("./measure");
 const limit = 256 * 1024;
 
 function preview(bytes, level, formatter) {
@@ -21,7 +21,7 @@ function preview(bytes, level, formatter) {
   return bytes;
 }
 
-async function capture(input, output, level, formatter, measure) {
+async function capture(input, output, level, formatter, measure, budget) {
   let buffer = Buffer.allocUnsafe(limit), size = 0;
   async function write(chunk) {
     if (!output.write(chunk)) await once(output, "drain");
@@ -38,7 +38,17 @@ async function capture(input, output, level, formatter, measure) {
   if (!buffer || !size) return [size, size];
   const start = performance.now();
   const original = buffer.subarray(0, size);
-  let out = preview(original, level, formatter);
+  let out;
+  const text = original.toString();
+  if (budget && !/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f]/.test(text) && Buffer.from(text).equals(original)) {
+    try {
+      out = Buffer.from((await budgetPreview(text, { budget, level }, measure, () => "rerun --raw")).text);
+    } catch (error) {
+      if (error.code !== "BUDGET_TOO_SMALL") throw error;
+      console.error("[jtt]", error.message);
+      return [size, 0];
+    }
+  } else out = preview(original, level, formatter);
   let tokens;
   if (measure && !original.includes(0) && Buffer.from(original.toString()).equals(original)) {
     try {
@@ -55,12 +65,14 @@ async function capture(input, output, level, formatter, measure) {
 
 module.exports = async function run(args, usage) {
   const split = args.indexOf("--");
-  const help = "Usage: jtt run [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]";
+  const help = "Usage: jtt run [--budget N] [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]";
   if (split < 0 || !args[split + 1]) usage(help);
-  let level = "balanced", stats = false, mode, tokenizer, guard = false;
+  let level = "balanced", stats = false, mode, budget, tokenizer, guard = false;
   for (let i = 0; i < split; i++) {
     const flag = args[i];
     if (flag === "--stats") stats = true;
+    else if (flag === "--budget" || flag.startsWith("--budget="))
+      budget = parseBudget(flag === "--budget" ? args[++i] : flag.slice(9), usage);
     else if (flag === "--token-guard") guard = true;
     else if (flag === "--tokenizer" || flag.startsWith("--tokenizer=")) {
       tokenizer = flag === "--tokenizer" ? args[++i] : flag.slice(12);
@@ -73,6 +85,8 @@ module.exports = async function run(args, usage) {
     else usage(help);
   }
   const formatter = commandFormat(args.slice(split + 1));
+  if (budget && (mode === "--raw" || guard)) usage("--budget is incompatible with --raw and --token-guard");
+  if (budget && !mode && process.stdin.isTTY) mode = "--capture";
   const raw = mode === "--raw" || (!mode && process.stdin.isTTY);
   if (guard && !tokenizer) usage("--token-guard requires --tokenizer");
   let measure;
@@ -90,8 +104,8 @@ module.exports = async function run(args, usage) {
     for (const signal of signals) process.on(signal, forward);
     const [[code, signal], stdout, stderr] = await Promise.all([
       once(child, "close"),
-      !raw && capture(child.stdout, process.stdout, level, formatter, measure),
-      !raw && capture(child.stderr, process.stderr, level, formatter, measure)
+      !raw && capture(child.stdout, process.stdout, level, formatter, measure, budget),
+      !raw && capture(child.stderr, process.stderr, level, formatter, measure, budget)
     ]);
     if (stats) console.error(raw ? "[jtt] passthrough" :
       `[jtt] bytes stdout ${stdout.slice(0, 2).join(" -> ")} stderr ${stderr.slice(0, 2).join(" -> ")}`);

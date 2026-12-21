@@ -3,7 +3,7 @@ const { loadCounter } = require("../src/tokenizer");
 
 async function meter(tokenizer, guard) {
   const count = await loadCounter(tokenizer);
-  return async (text, out, start) => {
+  const measure = async (text, out, start) => {
     const before = await count(text);
     const candidate = text === out ? before : await count(out);
     const increased = candidate > before;
@@ -11,6 +11,21 @@ async function meter(tokenizer, guard) {
     return { tokenizer, measured: true, before, after: guarded ? before : candidate,
       increased, guarded, candidate, ms: performance.now() - start };
   };
+  return Object.assign(measure, { count });
+}
+
+function parseBudget(value, usage) {
+  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(+value) || +value < 1)
+    usage("--budget requires a positive safe integer");
+  return +value;
+}
+
+async function budgetPreview(text, options, measure, hint) {
+  const count = measure?.count ?? require("../src/compress").estimateTokens;
+  const steps = require("../src/crush").preview(text, options, hint);
+  let step = steps.next();
+  while (!step.done) step = steps.next(await count(step.value));
+  return step.value;
 }
 
 function summary(r) {
@@ -21,4 +36,4 @@ function summary(r) {
     r.increased ? " (token increase)" : "";
   return `${label}: ${r.before} -> ${r.after} tokens, saved ${saved} (${pct}), ${r.ms.toFixed(2)} ms${warning}`;
 }
-module.exports = { meter, summary };
+module.exports = { meter, summary, parseBudget, budgetPreview };

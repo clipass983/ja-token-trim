@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with counted omissions, optional measured CLI limits and simultaneous character caps.
 - Added workspace-scoped MCP file previews with numbered outlines, grouped literal search, supplied Git diff summaries and compression statistics. File access defaults to the server working directory with sensitive names and symlinks denied.
 - Preserved indirect Japanese requests with に-marked actors and fixed repeated-pass changes such as adjacent greetings. Standard compression verifies stability within four passes and keeps repeated instructions. Custom dictionaries remain single-pass.
 - Added the conservative `coding` preset for Japanese technical Markdown to the API, CLI and MCP. Updated benchmark tables and expanded meaning-preservation tests.

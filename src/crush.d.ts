@@ -5,6 +5,8 @@ export interface CrushOptions {
   kind?: Kind;
   /** UTF-16 code unit limit, a safe integer of at least 48. */
   maxChars?: number;
+  /** Positive safe integer. Select original lines by importance within estimated tokens. */
+  budget?: number;
   /** Prose compression level, defaults to balanced. */
   level?: Level;
 }

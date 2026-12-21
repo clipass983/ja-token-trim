@@ -85,6 +85,43 @@ npx ja-token-trim --audit CLAUDE.md AGENTS.md   # report savings, don't rewrite
 
 Levels: `light` (cushion phrases + polite request shortening), `balanced` (+ redundancy, sentence-final politeness), `max` (+ particle dropping; most aggressive).
 
+## Token budgets
+
+```sh
+jtt --budget 2000 prompt.md
+jtt --budget 500 --max-chars 1200 --tokenizer o200k_base prompt.md
+jtt run --budget 1000 -- npm test
+```
+
+```js
+const { crush, retrieve } = require("ja-token-trim/crush");
+const preview = crush(text, { budget: 1000 });
+const original = retrieve(preview.id);
+```
+
+A positive safe integer budget implies `--crush`. The API and CLI use `estimateTokens` by default. CLI `--tokenizer` uses measured counts throughout. Each preview including its marker must fit with zero overrun. JSON wrappers, file separators and stats are extra. Estimates can differ from model counts.
+
+`maxChars` alone caps the usual preview in UTF-16 units (minimum 48). With both limits, the same ranked preview satisfies both. Budget mode works directly on original lines, bypassing prose rewriting and formatter summaries. Input that fits stays unchanged. Otherwise it selects whole lines by priority and prints them in source order. An oversized line can be skipped. The heuristic counts omitted lines by class, using short labels when space is tight.
+
+1. E covers errors, failure causes and mandatory conditions.
+2. F covers files, line references and changes.
+3. W covers warnings and nearby context.
+4. T covers general explanation.
+5. D covers duplicates, progress and success logs. R counts repeated E lines separately.
+
+Use `retrieve(id)` in the same process. With CLI disk caching, run `jtt retrieve ID --cache-dir DIR` using the same directory. Otherwise keep the source. If even the marker cannot fit within the limits or original length, the API throws a RangeError and the CLI exits 2 with omission details.
+
+For `run`, a budget enables capture even at a terminal (closes terminal stdin). Each stream has its own budget. Existing passthrough exceptions for streams over 256 KiB, invalid UTF-8 and control characters including ANSI still apply. If the marker cannot fit, omission details go to stderr and the child status is preserved. Rerun with `--raw` without a budget only when safe. Budgets exclude `--raw` and `--token-guard`.
+
+Estimated tokens from `node test/budget.test.js` by budget follow. Every column retained 100% of labeled failure lines (test 4/4, log 1/1). Diff and Japanese task had no labeled errors.
+
+| | 200 | 500 | 1000 | 2000 |
+|---|---:|---:|---:|---:|
+| Test | 179 | 467 | 965 | 1960 |
+| Diff | 181 | 232 | 232 | 232 |
+| Log | 182 | 476 | 962 | 1948 |
+| JP | 189 | 416 | 416 | 416 |
+
 ## Preview command output
 
 `jtt run -- git diff` captures output when stdin is redirected. At a terminal, use
