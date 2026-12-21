@@ -379,3 +379,43 @@ test("locations survive grouped matches, log counters and omitted stack frames",
   const trace = sample("stack.txt");
   check(trace,"stack",...trace.match(/\/app\/jobs.js:\d+:\d+/g));
 });
+
+test("JSON cache boundaries and parse ordering in an isolated process", () => {
+  function checkBoundaries() {
+    const assert = require("node:assert/strict");
+    const { crush, retrieve } = require("ja-token-trim/crush");
+    const limit = 26214400;
+    const exact = '"' + "a".repeat(limit - 2) + '"';
+    const over = '"b' + exact.slice(1);
+    for (const options of [undefined, {kind:"json"}]) {
+      const result = crush(exact, options);
+      assert.equal(result.kind, "json");
+      assert.ok(retrieve(result.id) === exact);
+    }
+
+    const parse = JSON.parse;
+    let calls = 0;
+    JSON.parse = (...args) => {
+      calls++;
+      return parse(...args);
+    };
+    for (const options of [undefined, {kind:"json"}]) {
+      assert.throws(() => crush(over, options), {
+        name:"RangeError", message:"Original exceeds 50 MiB UTF-16 cache capacity"
+      });
+    }
+    assert.throws(() => crush(over, {maxChars:1}), /maxChars/);
+    JSON.parse = parse;
+    assert.equal(calls, 0);
+
+    const bad = '{"missing":';
+    const id = require("node:crypto").createHash("sha256")
+      .update(bad, "utf16le").digest("hex").slice(0, 16);
+    assert.throws(() => crush(bad, {kind:"json"}), SyntaxError);
+    assert.equal(retrieve(id), undefined);
+  }
+  const child = require("node:child_process").spawnSync(process.execPath,
+    ["-e", "(" + checkBoundaries.toString() + ")()"], {stdio:"inherit", cwd:path.join(__dirname,"..")});
+  assert.ifError(child.error);
+  assert.equal(child.status, 0);
+});

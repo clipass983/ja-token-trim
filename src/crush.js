@@ -9,7 +9,6 @@ let bytes = 0;
 
 function remember(text) {
   const size = text.length * 2;
-  if (size > limit) throw new RangeError("Original exceeds 50 MiB UTF-16 cache capacity");
   const id = createHash("sha256").update(text, "utf16le").digest("hex").slice(0, 16);
   if (cache.has(id)) {
     if (cache.get(id) !== text) throw new Error("Cache ID collision");
@@ -259,7 +258,8 @@ function sampleRows(rows, fields, mark, summary) {
 // Scan validated JSON tokens so retained numbers, keys and escapes never round-trip
 // through JS floating point or object serialization.
 function jsonSummary(text, mark) {
-  const tokens = text.match(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g);
+  // A validated top-level string is one token. Avoid regex stack growth on long strings.
+  const tokens = text.trimStart().startsWith('"') ? [text.trim()] : text.match(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g);
   let pos = 0;
   function render(depth, key = "") {
     const token = tokens[pos++];
@@ -517,6 +517,7 @@ function crush(text, {kind, maxChars, level = "balanced"} = {}) {
   if (kind !== undefined && !kinds.includes(kind)) throw new RangeError("Unknown kind");
   if (maxChars !== undefined && (!Number.isSafeInteger(maxChars) || maxChars < 48))
     throw new RangeError("maxChars must be an integer >= 48");
+  if (text.length * 2 > limit) throw new RangeError("Original exceeds 50 MiB UTF-16 cache capacity");
   if (kind === "json") JSON.parse(text);
   const id = remember(text);
   const mark = detail => "[... " + detail + ", id=" + id + "]";

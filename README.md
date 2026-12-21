@@ -122,6 +122,8 @@ The result contains `text`, `id`, `kind`, `originalChars`, `crushedChars` and `t
 
 The library and MCP server each keep a process-local LRU of up to 200 originals and 50 MiB of UTF-16 payload. Larger inputs are rejected. A miss returns `undefined` in the library or an MCP error. Keep a trusted server per session since anyone with access and an ID can read the original.
 
+The cache cap covers retained text. Peak memory can be higher because parsing creates objects and splitting creates temporary arrays. `maxChars` limits only the preview length. The full input is still processed and cached. Split large logs between complete records and send batches of whole JSON elements as separate valid arrays.
+
 Each MCP request line is limited to 4,194,304 UTF-16 code units including JSON syntax and escapes. This limit is separate from the 50 MiB cache. Split large requests or use the CLI or library directly within the cache limit.
 
 Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-trim --crush`. Stats go to stderr. By default the CLI cache disappears on exit.
