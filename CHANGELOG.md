@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (2026-12-21)
+- `crush()` now checks the 50 MiB cache limit before JSON parsing, hashing or splitting, so oversized explicit-JSON input is rejected with `RangeError` without running `JSON.parse` on it.
+- Fixed a tokenizer stack overflow on a top-level JSON string at the cache limit.
+- Added large-input checks (1/4 MiB logs, path lists and JSON arrays under a 256 MiB old-space limit, 6/6 exact original recovery) and a real tool-output recovery check (8 captures, 16/16 exact originals and important-line ranges).
+- Documented in both READMEs that the cache cap covers retained text only, peak memory can be higher, `maxChars` limits only the preview, and large input should be split between complete records. No public API or benchmark changes (realistic balanced 9.5%, crush 81.7% synthetic / 76.9% realistic, must-keep 501/501).
+
 ## 0.6.0 (2026-12-21)
 - Bounded MCP requests to 4,194,304 UTF-16 units per line and tightened request validation. Oversized lines return -32600 and the server continues.
 - Fixed quadratic binary diff detection. Malformed protection lists and dictionary pairs preserve the input. Unknown CLI options and invalid cache or budget arguments exit 2. Use `--` before filenames beginning with a dash.
