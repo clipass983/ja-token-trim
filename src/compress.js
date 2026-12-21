@@ -184,7 +184,11 @@
     return new RegExp(prefix + "(?!(?<=させて)いただけ)" + REQUEST.source, "g");
   }
 
+  // Require a comma and Japanese prose after the opening. Keep list markers.
+  var POLITE_OPENING = [/^((?:[-+*] |\d+[.)] )?)(?:お忙しいところ|ご多忙のところ)?大変(?:恐縮ですが|恐れ入りますが|お手数ですが)、(?=[ぁ-んァ-ヶ一-龯])/gm, "$1"];
+
   var LIGHT = [
+    POLITE_OPENING,
     [/(^|[。！？])(?:いつも)?お世話になっております(?:。|(?=$|\r?\n))/gm, "$1"],
     [/(^|[。！？])(?:(?:お忙しいところ|ご多忙のところ)?(?:恐れ入りますが|申し訳(?:ありません|ございません)が|すみませんが|恐縮ですが)|お手数(?:ですが|をおかけしますが|をおかけいたしますが))[、,]?/gm, "$1"],
     [/^(?:すみません|えっと|あの|まあ)[、,]/gm, ""],
@@ -467,6 +471,7 @@
   // In technical documents edit only known prose at line boundaries.
   // Leave the body opaque, including unquoted commands and identifiers.
   var CODING = [
+    POLITE_OPENING,
     [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?[ぁ-んァ-ヶー一-龯]+を(?:実行|確認|更新|保存|記録|報告|検証)して)ください。$/gm, "$1。"],
     [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?)(?:お手数ですが|恐れ入りますが|すみません)、(?=[ぁ-んァ-ヶ一-龯])/gm, "$1"],
     [/^([ ]{0,3}(?:[-+*] |\d+[.)] )?)ご(確認|検討|対応|報告|連絡)ください。$/gm, "$1$2して。"],

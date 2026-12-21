@@ -226,6 +226,24 @@ cases.safety = [
   "0 < n && n <= 12、rate != 0、合計は1,024件以下",
   "関数checkID_v2()は株式会社青葉の担当者のみ使用可",
 ].map(fragment => ["お手数ですが、" + fragment, [fragment]]);
+cases.openings = [
+  ["大変恐縮ですが、責任者に承認していただけますか？", ["責任者に承認していただけますか？"]],
+  ["- 大変お手数ですが、本人以外は禁止", ["- ", "本人以外は禁止"]],
+  ["お忙しいところ大変恐縮ですが、期限は2027-03-31、件数は3以下", ["期限は2027-03-31、件数は3以下"]],
+  ["ご多忙のところ大変恐れ入りますが、失敗時のみ再試行。例外は設けない", ["失敗時のみ再試行。例外は設けない"]],
+  ["1. 大変恐縮ですが、条件は `n >= 2`、対象は ./src/a.js と https://example.org/v1", ["1. ", "`n >= 2`", "./src/a.js", "https://example.org/v1"]],
+];
+for (const level of levels) {
+  for (const preset of [undefined, "coding", "chat", "email"]) {
+    for (const [input] of cases.openings) {
+      assert.equal(compress(input, level, {preset}), input.replace(/^((?:- |1\. )?)[^、]+、/, "$1"));
+    }
+    const literal = "大変恐縮ですが、確認。";
+    for (const input of ["「" + literal + "」", "```txt\n" + literal + "\n```", "大変恐縮ですが、", "大変恐縮ですが、./src/test.js"]) {
+      assert.equal(compress(input, level, {preset}), input);
+    }
+  }
+}
 let count = 0, passed = 0;
 for (const [group, rows] of Object.entries(cases)) {
   for (const [index, [input, keep]] of rows.entries()) {
@@ -281,7 +299,7 @@ for (const level of levels) {
 }
 const inputs = [
   ...Object.values(cases).flat().map(row => row[0]), // includes all realistic files
-  ...require("../benchmark/samples.json").map(row => row.text), ...generated, document
+  ...require("../benchmark/samples.json").map(row => row.text), ...generated, ...Object.values(require("../benchmark/japanese.json")).flat(), document
 ];
 let checked = 0;
 for (const preset of [undefined, "email", "chat", "coding"]) {

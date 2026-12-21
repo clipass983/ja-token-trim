@@ -42,16 +42,34 @@ Token counts and savings are rough estimates. No model tokenizer was run.
 
 At `balanced`, the email thread shrank by 19.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
+### Japanese instructions by corpus
+
+Run `node benchmark/japanese.js` for all levels and presets. Measured columns require js-tiktoken. These balanced results compare totals summed per input. Synthetic requests deliberately repeat polite phrasing. The AGENTS.md / CLAUDE.md examples are hand-written fixtures.
+
+| Corpus | Setting | Characters | Estimated | o200k_base | cl100k_base |
+|---|---|---:|---:|---:|---:|
+| Synthetic requests (4) | input | 816 | 545 | 542 | 811 |
+| Synthetic requests (4) | default | 501 (-38.6%) | 330 (-39.4%) | 374 (-31.0%) | 533 (-34.3%) |
+| Synthetic requests (4) | coding | 744 (-8.8%) | 498 (-8.6%) | 491 (-9.4%) | 731 (-9.9%) |
+| Instruction docs (3) | input | 822 | 416 | 468 | 632 |
+| Instruction docs (3) | default | 742 (-9.7%) | 360 (-13.5%) | 458 (-2.1%) | 605 (-4.3%) |
+| Instruction docs (3) | coding | 797 (-3.0%) | 398 (-4.3%) | 462 (-1.3%) | 619 (-2.1%) |
+| Realistic (10) | input | 6817 | 4002 | 4603 | 6365 |
+| Realistic (10) | default | 6167 (-9.5%) | 3545 (-11.4%) | 4335 (-5.8%) | 5903 (-7.3%) |
+| Realistic (10) | coding | 6803 (-0.2%) | 3992 (-0.2%) | 4593 (-0.2%) | 6353 (-0.2%) |
+
+Repeated courtesies account for much of the synthetic savings. Even max saved only 12.5% of characters on docs and 11.4% on realistic inputs. Removing retry limits or exceptions changes the instructions. The runbook also needs its check time and escalation order.
+
 ### Measured tokens (2026-12-21)
 
 We summed individual prompt counts with js-tiktoken 1.0.21, including file line breaks, with the guard off. Compare each output to its own encoding’s input. Counts vary by encoding and exclude chat framing.
 
 | Encoding | Corpus | Input | light | balanced | max |
 |---|---|---:|---:|---:|---:|
-| o200k_base | realistic (10) | 4603 | 4393 | 4339 | 4296 |
-| o200k_base | short (12) | 1862 | 1646 | 1552 | 1459 |
-| cl100k_base | realistic (10) | 6365 | 6042 | 5899 | 5836 |
-| cl100k_base | short (12) | 2768 | 2393 | 2172 | 2044 |
+| o200k_base | realistic (10) | 4603 | 4404 | 4335 | 4295 |
+| o200k_base | short (12) | 1862 | 1691 | 1596 | 1508 |
+| cl100k_base | realistic (10) | 6365 | 6062 | 5903 | 5843 |
+| cl100k_base | short (12) | 2768 | 2472 | 2250 | 2127 |
 
 ## Optional offline token counts (Node.js)
 
