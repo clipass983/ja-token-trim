@@ -75,6 +75,20 @@ On Windows prefer an .exe or `node script.js` over .cmd shims.
 Check for alias conflicts with `command -v jtt` or `where.exe jtt` before installing.
 The full name `ja-token-trim run` works too. Use `ja-token-trim -- run` for a file named run.
 
+### Developer tools
+
+Try `jtt run --capture -- git show` or `jtt run --capture -- rg -n TODO src`.
+Git previews keep edits and hunk locations, group status paths and shorten ordinary
+commit bodies. Jest, Vitest, pytest and Node test previews count passes and keep
+failure details and summaries. TypeScript groups diagnostics by file and counts
+duplicates. ESLint groups by file and rule. Numbered rg/grep results keep up to
+20 matches per file plus diagnostics and referenced locations, with omission counts.
+`crush()` also recognizes common plain-text reports without a command.
+
+Synthetic previews (`npm run benchmark:formatters`, characters before → after)
+measured diff 2,802 → 220, Jest 3,086 → 168, tsc 5,199 → 759 and rg 3,514 → 383.
+All 24 retention checks passed.
+
 ## Library
 
 ES modules (Node.js 18+)
@@ -177,7 +191,7 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 
 The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
-A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 76.9% overall with no retention-check misses.
+A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 78.8% overall with no retention-check misses.
 
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 

@@ -84,6 +84,22 @@ function delimited(lines, kind, mark) {
 
 const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 function patch(lines, mark) {
+  if (lines.some(s => /^GIT binary patch\r?$/.test(s))) {
+    const compact = [];
+    let binary = false;
+    for (let i=0; i<lines.length; i++) {
+      const line = lines[i];
+      compact.push(line);
+      if (/^diff --/.test(line)) binary = false;
+      if (/^GIT binary patch\r?$/.test(line)) binary = true;
+      if (binary && /^(literal|delta) \d+\r?$/.test(line)) {
+        const start = i;
+        while (i+1 < lines.length && /^[a-zA-Z][!-~]+\r?$/.test(lines[i+1])) i++;
+        if (i > start) compact.push(mark((i-start)+" binary lines omitted"));
+      }
+    }
+    lines = compact;
+  }
   const headers = new Map();
   const keep = new Set();
   let file, inHunk = false, oldLeft = 0, newLeft = 0;
@@ -511,7 +527,8 @@ function fit(text, max, mark) {
 }
 
 const kinds = ["csv","tsv","diff","stack","json","log","grep","files","code","table","prose"];
-function crush(text, {kind, maxChars, level = "balanced"} = {}) {
+const { format } = require("./formatters");
+function crush(text, {kind, formatter, maxChars, level = "balanced"} = {}) {
   if (typeof text !== "string") throw new TypeError("Expected string text");
   if (!["light","balanced","max"].includes(level)) throw new RangeError("Unknown level");
   if (kind !== undefined && !kinds.includes(kind)) throw new RangeError("Unknown kind");
@@ -522,9 +539,14 @@ function crush(text, {kind, maxChars, level = "balanced"} = {}) {
   const id = remember(text);
   const mark = detail => "[... " + detail + ", id=" + id + "]";
   const lines = text.split("\n");
-  if (kind === undefined) kind = detect(text, lines);
   let out;
-  switch (kind) {
+  if (kind === undefined) {
+    kind = detect(text, lines);
+    if (formatter || (kind !== "json" && kind !== "diff" && !text.includes("\0") && !fence.test(text))) {
+      out = format(lines, formatter, mark, hasIssue, patch);
+    }
+  }
+  if (out === undefined) switch (kind) {
     case "csv": case "tsv": out = delimited(lines,kind,mark); break;
     case "diff": out = patch(lines,mark); break;
     case "stack": out = stack(lines,mark); break;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added command-aware Git, test, TypeScript, ESLint and numbered search previews, automatic report detection in `crush()`, and synthetic retention benchmarks (`npm run benchmark:formatters`).
 - Added the `jtt` alias and `run` command with separate bounded stdout/stderr previews, terminal passthrough and optional byte statistics.
 
 ## 0.6.1 (2026-12-21)
