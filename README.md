@@ -152,6 +152,8 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 
 The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
+A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 76.9% overall with no retention-check misses.
+
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 
 ## Claude Code hook

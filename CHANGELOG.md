@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-21)
 - Bounded MCP requests to 4,194,304 UTF-16 units per line and tightened request validation. Oversized lines return -32600 and the server continues.
 - Fixed quadratic binary diff detection. Malformed protection lists and dictionary pairs preserve the input. Unknown CLI options and invalid cache or budget arguments exit 2. Use `--` before filenames beginning with a dash.
 
