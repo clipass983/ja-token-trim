@@ -14,6 +14,38 @@ Japanese is token-expensive: polite, redundant phrasing burns context and rate-l
 以下の仕様を詳しく教えて。
 ```
 
+## 30-second quick start
+
+From this checkout with Node.js 18+ and Bash, install the unreleased CLI locally in your global npm prefix. The final command starts an MCP server that waits for a client on stdio.
+
+```bash
+npm install -g .
+jtt run --capture -- printf 'INFO ready\n%.0s' {1..10}
+echo 'ご確認いただけますでしょうか。' | jtt
+ja-token-trim-mcp
+```
+
+The Japanese request becomes `確認して。` The command prints ten identical `INFO ready` lines before compression. Its preview is
+
+```text
+INFO ready
+[... 9 repeats omitted]
+```
+
+## How it works
+
+```text
+CLI / MCP / Node API
+  ├─ compress → protect spans → rewrite Japanese → restore spans
+  └─ crush → detect format → preview + ID → retrieve original lines
+```
+
+For Claude Code, preview `jtt init --client claude`. For Codex, preview `jtt init --client codex`. Review the files before adding `--write` and merge the Codex snippet manually. In either client, ask “Use `read_compressed_file` on README.md, then `retrieve_original` for lines 1–10 using its ID.” See [setup](#project-setup) and [MCP tools](#mcp-server).
+
+### Limits
+
+Rules save little on dense instructions. Even `max` saved only 10.9% of characters on our realistic prompts. Token estimates can differ from measured counts. Previews can omit details. `init` never compresses traffic automatically. Windows and live client integration remain unverified.
+
 ## Benchmark (honest numbers)
 
 Run all benchmark commands from the root of a git clone. The npm package excludes benchmark scripts and datasets.
@@ -24,9 +56,9 @@ Run all benchmark commands from the root of a git clone. The npm package exclude
 
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
-| light | 2823 -> 2465 | -12.7% | ~1844 -> ~1591 | -13.7% |
-| balanced | 2823 -> 2215 | -21.5% | ~1844 -> ~1414 | -23.3% |
-| max | 2823 -> 2070 | -26.7% | ~1844 -> ~1336 | -27.5% |
+| light | 2823 -> 2484 | -12.0% | ~1844 -> ~1605 | -13.0% |
+| balanced | 2823 -> 2234 | -20.9% | ~1844 -> ~1428 | -22.6% |
+| max | 2823 -> 2093 | -25.9% | ~1844 -> ~1352 | -26.7% |
 
 Token counts and savings are rough estimates. No model tokenizer was run.
 
@@ -36,11 +68,11 @@ Token counts and savings are rough estimates. No model tokenizer was run.
 
 | level | chars | char reduction | est. tokens | token reduction |
 |---|---|---|---|---|
-| light | 6817 -> 6434 | -5.6% | ~4002 -> ~3733 | -6.7% |
-| balanced | 6817 -> 6167 | -9.5% | ~4002 -> ~3545 | -11.4% |
-| max | 6817 -> 6042 | -11.4% | ~4002 -> ~3492 | -12.7% |
+| light | 6817 -> 6460 | -5.2% | ~4002 -> ~3751 | -6.3% |
+| balanced | 6817 -> 6199 | -9.1% | ~4002 -> ~3568 | -10.8% |
+| max | 6817 -> 6076 | -10.9% | ~4002 -> ~3518 | -12.1% |
 
-At `balanced`, the email thread shrank by 19.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
+At `balanced`, the email thread shrank by 17.3% and the code review by 5.3%. Both tables use total JavaScript string lengths and sum per-prompt token estimates (~1.4 characters per Japanese token, ~4 for other text). A model's tokenizer may give different results. Check the output for changes in meaning, especially at `max`. The separate [synthetic trace benchmark](#synthetic-agent-traces) measures `crush()` previews.
 
 ### Japanese instructions by corpus
 
@@ -55,10 +87,10 @@ Run `node benchmark/japanese.js` for all levels and presets. Measured columns re
 | Instruction docs (3) | default | 742 (-9.7%) | 360 (-13.5%) | 458 (-2.1%) | 605 (-4.3%) |
 | Instruction docs (3) | coding | 797 (-3.0%) | 398 (-4.3%) | 462 (-1.3%) | 619 (-2.1%) |
 | Realistic (10) | input | 6817 | 4002 | 4603 | 6365 |
-| Realistic (10) | default | 6167 (-9.5%) | 3545 (-11.4%) | 4335 (-5.8%) | 5903 (-7.3%) |
+| Realistic (10) | default | 6199 (-9.1%) | 3568 (-10.8%) | 4349 (-5.5%) | 5937 (-6.7%) |
 | Realistic (10) | coding | 6803 (-0.2%) | 3992 (-0.2%) | 4593 (-0.2%) | 6353 (-0.2%) |
 
-Repeated courtesies account for much of the synthetic savings. Even max saved only 12.5% of characters on docs and 11.4% on realistic inputs. Removing retry limits or exceptions changes the instructions. The runbook also needs its check time and escalation order.
+Repeated courtesies account for much of the synthetic savings. Even max saved only 12.5% of characters on docs and 10.9% on realistic inputs. Removing retry limits or exceptions changes the instructions. The runbook also needs its check time and escalation order.
 
 ### Measured tokens (2026-12-21)
 
@@ -66,10 +98,10 @@ We summed individual prompt counts with js-tiktoken 1.0.21, including file line 
 
 | Encoding | Corpus | Input | light | balanced | max |
 |---|---|---:|---:|---:|---:|
-| o200k_base | realistic (10) | 4603 | 4404 | 4335 | 4295 |
-| o200k_base | short (12) | 1862 | 1691 | 1596 | 1508 |
-| cl100k_base | realistic (10) | 6365 | 6062 | 5903 | 5843 |
-| cl100k_base | short (12) | 2768 | 2472 | 2250 | 2127 |
+| o200k_base | realistic (10) | 4603 | 4417 | 4349 | 4310 |
+| o200k_base | short (12) | 1862 | 1702 | 1607 | 1520 |
+| cl100k_base | realistic (10) | 6365 | 6091 | 5937 | 5878 |
+| cl100k_base | short (12) | 2768 | 2491 | 2269 | 2146 |
 
 ## Optional offline token counts (Node.js)
 
@@ -186,8 +218,14 @@ duplicates. ESLint groups by file and rule. Numbered rg/grep results keep up to
 20 matches per file plus diagnostics and referenced locations, with omission counts.
 `crush()` also recognizes common plain-text reports without a command.
 
-Synthetic previews (`npm run benchmark:formatters`, characters before → after)
-measured diff 2,802 → 220, Jest 3,086 → 168, tsc 5,199 → 759 and rg 3,514 → 383.
+Synthetic command output (`npm run benchmark:formatters`)
+
+| Command | Input chars | Preview chars | Retention checks |
+|---|---:|---:|---:|
+| git diff | 2,802 | 220 | 6/6 |
+| Jest | 3,086 | 168 | 8/8 |
+| tsc | 5,199 | 759 | 5/5 |
+| rg -n | 3,514 | 383 | 5/5 |
 
 #### Expanded benchmark
 
@@ -215,7 +253,7 @@ Checks count retained strings. Timing is the median of five warm runs excluding 
 The session runs guide, search, source, diff, TS and build in sequence. Counting a retrieval of source lines 2–8 brings character savings to 86.4%.
 Go, build and TS fell within the 70–95% character target for redundant logs. Cargo exceeded it.
 The Japanese spec missed the 30–40% target. String checks cannot establish semantic equivalence.
-All 24 retention checks passed.
+The session passed 24/24 retention checks, with 66/66 across the table.
 
 ## Library
 
@@ -344,7 +382,7 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 | Build log | 24,927 | 1,420 | 94.3% |
 | File listing | 12,400 | 2,353 | 81.0% |
 | Grep results | 19,385 | 6,756 | 65.1% |
-| Japanese meeting notes | 1,988 | 1,022 | 48.6% |
+| Japanese meeting notes | 1,988 | 1,058 | 46.8% |
 | Source code | 11,067 | 3,600 | 67.5% |
 | Markdown table | 1,381 | 191 | 86.2% |
 | CSV | 2,304 | 266 | 88.5% |
@@ -352,11 +390,11 @@ Regenerate with `node benchmark/crush-generate.js` and measure with `npm run ben
 | Diff | 927 | 231 | 75.1% |
 | Stack | 1,083 | 719 | 33.6% |
 | Mixed (log) | 1,289 | 505 | 60.8% |
-| **Total** | **98,234** | **18,003** | **81.7%** |
+| **Total** | **98,234** | **18,039** | **81.6%** |
 
 The mixed log, JSON and stack trace is detected as a log and retains the failed request JSON.
 
-A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 78.8% overall with no retention-check misses.
+A separate fictional tool-output corpus (`npm run benchmark:crush:realistic`, 69,526 chars, no user data) shrinks by 78.7% overall with no retention-check misses.
 
 These twelve seeded examples contain repetition and pretty-printed JSON. Actual savings depend on structure, tokenizer and retrieval frequency. Detection and outlier selection are heuristic. Grouping may change order, and previews can miss important details. Fetch the original before parsing JSON, executing code or relying on exact wording.
 

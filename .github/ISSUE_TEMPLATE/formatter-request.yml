@@ -1,0 +1,24 @@
+name: Formatter request / 出力形式の追加
+description: Suggest a command preview / コマンド出力の要約を提案
+title: "[Formatter] "
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command and tool version / コマンドとバージョン
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal plain output / 最小限の出力例
+      description: Remove credentials and private data. / 認証情報と非公開データは削除してください。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: retention
+    attributes:
+      label: Required lines and suggested omissions / 残す行と省略できる行
+    validations:
+      required: true

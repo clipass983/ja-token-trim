@@ -59,7 +59,10 @@
       "require": "./src/crush.js",
       "default": "./src/crush.js"
     },
-    "./src/compress": "./src/compress.js"
+    "./src/compress": {
+      "types": "./src/index.d.ts",
+      "default": "./src/compress.js"
+    }
   },
   "repository": {
     "type": "git",
