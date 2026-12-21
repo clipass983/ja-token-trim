@@ -565,7 +565,7 @@ function* preview(text, {kind, formatter, maxChars, budget, level = "balanced"} 
     case "code": out = code(lines, mark); break;
     case "prose": out = prose(text, level, mark); break;
   }
-  if (out.length >= text.length) out = text;
+  if (budget === undefined && out.length >= text.length) out = text;
   if (maxChars !== undefined && out.length > maxChars) out = fit(text,maxChars,mark);
   const originalTokens = estimateTokens(text);
   const crushedTokens = out === text ? originalTokens : estimateTokens(out);

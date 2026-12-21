@@ -8,7 +8,7 @@ const root = path.join(tmp,"project");
 const write = (name,text) => fs.writeFileSync(path.join(root,name), text);
 const original = "export class Example {\r\n" + "  // needle 日本語\r\n".repeat(10) +
   "}\r\nfunction run(x) {\r\n  return x;\r\n}\r\n";
-const denied = [".env",".env.local","cert.pem","test.KEY","id_rsa.pub","credentials.json",".git/config"];
+const denied = [".env",".env.local","nested/.EnV.PrOd","nested/.GiT/config","id_rsa","cert.pem","test.KEY","id_rsa.pub","credentials.json",".git/config"];
 function session(env = {}) {
   const requests = [], checks = [];
   function call(name,args,verify) {
@@ -42,6 +42,10 @@ function session(env = {}) {
 
 try {
   fs.mkdirSync(path.join(root,".git"),{recursive:true});
+  fs.mkdirSync(path.join(root,"nested",".GiT"),{recursive:true});
+  write("empty","");
+  write("invalid",Buffer.from([255,254]));
+  write("literal","(a+)+$");
   write("example.js",original);
   write("other.txt","needle\nneedle\n");
   write("binary","needle\0");
@@ -49,6 +53,7 @@ try {
   for (const file of denied) write(file,"needle secret");
   write("../outside","needle outside");
   fs.symlinkSync(tmp,path.join(root,"escape"),"junction");
+  fs.symlinkSync(path.join(root,"escape"),path.join(root,"chain"),"junction");
   const files = fs.readdirSync(root);
   const {call,oversized,run} = session();
   call(null,{},tools => {
@@ -78,12 +83,24 @@ try {
   });
   call("search_compressed",{pattern:"needle",glob:"*.txt"},out => assert.equal(out,'"other.txt"\n1: needle\n2: needle\n'));
   call("search_compressed",{...file,pattern:"needle",maxChars:48},out => assert(out.length <= 48 && out.endsWith("[... truncated]")));
-  for (const path of [...denied,"../outside","x/../example.js",tmp,"escape/outside"]) {
+  for (const path of [...denied,"../outside","x/../example.js",tmp,"escape/outside","chain/outside","..\\outside","%2e%2e/outside","x\0y"]) {
     call("read_compressed_file",{path});
     call("compression_stats",{path});
     call("search_compressed",{path,pattern:"needle"});
   }
-  for (const path of ["big","binary"]) call("read_compressed_file",{path});
+  for (const path of ["big","binary","invalid",root,"."]) call("read_compressed_file",{path});
+  call("read_compressed_file",{path:path.join(root,"empty")},out=>assert.equal(JSON.parse(out).text,""));
+  call("search_compressed",{path:root,pattern:"(a+)+$"},out=>assert.equal(out,'"literal"\n1: (a+)+$\n'));
+  call("search_compressed",{pattern:"(a+)+$".repeat(100000)});
+  for (const [name,args] of [
+    ["read_compressed_file",{path:[],maxChars:48}],
+    ["read_compressed_file",{...file,maxChars:65537}],
+    ["search_compressed",{pattern:"a",glob:"*".repeat(257)}],
+    ["search_compressed",{pattern:"a\nb"}],
+    ["git_diff_summary",{text:{}}],
+    ["compression_stats",{text:null}],
+    ["compression_stats",{text:"a",tokenizer:"./bad"}]
+  ]) call(name,args);
   call("read_compressed_file",{...file,level:"bad"});
   call("compression_stats",{...file,text:"a"});
   call("search_compressed",{pattern:""});
@@ -111,5 +128,18 @@ try {
     measured.call("compression_stats",{text:"hello"},out => assert.equal(JSON.parse(out).measuredTokens.before,1));
     measured.run();
   }
+  const tree = path.join(root,"tree");
+  fs.mkdirSync(tree);
+  for (let i=0;i<4097;i++) write("tree/"+i,"");
+  const scans = session();
+  const truncated = out=>assert.equal(out,"[... truncated]");
+  scans.call("search_compressed",{path:"tree",pattern:"absent"},truncated);
+  fs.mkdirSync(path.join(root,"deep",...Array(32).fill("d")),{recursive:true});
+  scans.call("search_compressed",{path:"deep",pattern:"absent"},truncated);
+  fs.mkdirSync(path.join(root,"bytes"));
+  for (let i=0;i<17;i++) write("bytes/"+i,"a".repeat(1048576));
+  scans.call("search_compressed",{path:"bytes",pattern:"absent"},truncated);
+  scans.call("read_compressed_file",{path:"bytes/0",maxChars:48},out=>assert(JSON.parse(out).text.length<=48));
+  scans.run();
   console.log("MCP workspace tests passed");
 } finally { fs.rmSync(tmp,{recursive:true,force:true}); }

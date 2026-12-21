@@ -46,7 +46,7 @@ async function capture(input, output, level, formatter, measure, budget) {
     } catch (error) {
       if (error.code !== "BUDGET_TOO_SMALL") throw error;
       console.error("[jtt]", error.message);
-      return [size, 0];
+      out = Buffer.alloc(0);
     }
   } else out = preview(original, level, formatter);
   let tokens;
@@ -56,7 +56,7 @@ async function capture(input, output, level, formatter, measure, budget) {
       tokens = await measure(original.toString(), out.toString(), start);
       if (tokens.guarded) out = original;
     } catch (error) {
-      await write(original);
+      if (!budget) await write(original);
       throw error;
     }
   }

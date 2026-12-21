@@ -1,7 +1,7 @@
 "use strict";
 
 const must = /\b(?:must|required|shall|never|cannot|cause[d]?|expected|received|assertion|denied|forbidden|do not)\b|必須|必ず|禁止|厳守|不可|原因|必要|しないこと|してはいけ|なければなら/i;
-const noise = /^\s*(?:[✓✔]|ok\b|pass(?:ed)?\b)|\b(?:progress|success(?:ful(?:ly)?)?|passing|passed|waiting|completed|done)\b|\d+%|成功|進捗|完了/i;
+const noise = /^\s*(?:[✓✔]|ok\b|pass(?:ed)?\b)|\b(?:progress|success(?:ful(?:ly)?)?|passing|passed|waiting|completed|done)\b|\d%|成功|進捗|完了/i;
 const file = /^(?:diff --git |@@|[+-]|\s*(?:modified|deleted|renamed):)|\bline\s+\d+|\d+行目|(?:^|[\s("'/:])[\w.-]+\.[a-z]\w{0,10}(?=$|[\s:(),"'#])/i;
 
 function rank(lines, issue) {

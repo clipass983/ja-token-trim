@@ -8,7 +8,14 @@ const notice = "Tool-observed output reductions only (estimated unless measured)
 function location() {
   const root = process.env.JTT_STATS_DIR || path.join(process.env.XDG_CACHE_HOME ||
     path.join(require("node:os").homedir(), ".cache"), "ja-token-trim");
-  return path.join(root, "stats.jsonl");
+  // Reject redirected history paths before mkdir, append, read or reset.
+  const file = path.resolve(root, "stats.jsonl");
+  for (let dir = path.dirname(file); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error("Linked stats directory");
+  }
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error("Invalid stats file");
+  return file;
 }
 
 function counts(before, after) {
@@ -16,13 +23,15 @@ function counts(before, after) {
 }
 
 function record(category, input, output, ms, measurement) {
-  if (process.env.JTT_NO_STATS === "1") return;
+  if (process.env.JTT_NO_STATS === "1" || !categories.includes(category) ||
+      !Number.isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) return;
   try {
     const retrieve = category === "retrieve";
     const event = { timestamp: Date.now(), category, ms,
       estimated: retrieve ? counts(0, 0) : counts(estimateTokens(input), estimateTokens(output)),
       retrievalAdditional: retrieve ? estimateTokens(output) : 0 };
     if (measurement?.measured) event.measured = counts(measurement.before, measurement.after);
+    if (event.measured && !valid(event.measured)) return;
     const file = location();
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const c = fs.constants;
@@ -68,7 +77,6 @@ async function aggregate(period, now = new Date()) {
   const result = { period, notice, total: totals(), categories: {} };
   try {
     const file = location();
-    if (!fs.lstatSync(file).isFile()) throw Error();
     const lines = require("node:readline").createInterface({ input: fs.createReadStream(file) });
     for await (const line of lines) {
       if (!line) continue;
@@ -76,7 +84,7 @@ async function aggregate(period, now = new Date()) {
       try { e = JSON.parse(line); } catch { continue; }
       if (!categories.includes(e?.category) || !Number.isSafeInteger(e.timestamp) ||
           e.timestamp < 0 || e.timestamp > now || (period !== "all" && e.timestamp < start) ||
-          !Number.isFinite(e.ms) || e.ms < 0 || !Number.isSafeInteger(e.retrievalAdditional) ||
+          !Number.isFinite(e.ms) || e.ms < 0 || e.ms > Number.MAX_SAFE_INTEGER || !Number.isSafeInteger(e.retrievalAdditional) ||
           e.retrievalAdditional < 0 || !valid(e.estimated) ||
           (e.measured !== undefined && !valid(e.measured))) continue;
       add(result.total, e);
