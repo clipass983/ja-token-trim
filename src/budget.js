@@ -46,20 +46,26 @@ module.exports = function* select(text, lines, issue, budget, max, hint) {
     const message = "budget or character limit too small for " + marker(short, true);
     return Object.assign(new RangeError(message), {code:"BUDGET_TOO_SMALL"});
   }
-  let remaining = budget - (yield mark);
-  if (mark.length > cap || remaining < 0)
-    throw tooSmall();
-  let chars = cap - mark.length;
+  let remaining = budget, chars = cap;
   const kept = [];
   for (const [r, group] of groups.entries()) {
+    // Dropping a category or digit can pay for the last row itself.
+    let reserve, tokens;
     for (const i of group) {
-      if (chars <= 0 || remaining <= 0) break;
       const row = lines[i] + "\n";
       if (row.length > chars) continue;
+      if (reserve === undefined) {
+        omitted[r]--;
+        reserve = marker(short);
+        omitted[r]++;
+        tokens = yield reserve;
+      }
+      if (row.length + reserve.length > chars) continue;
       const cost = yield row;
-      if (cost > remaining) continue;
+      if (cost + tokens > remaining) continue;
       kept.push([i,r]);
       omitted[r]--;
+      reserve = undefined;
       chars -= row.length;
       remaining -= cost;
     }
@@ -70,6 +76,10 @@ module.exports = function* select(text, lines, issue, budget, max, hint) {
     const rows = kept.map(([i]) => i).sort((a,b) => a-b).map(i => lines[i]);
     const out = [...rows, marker(short, true)].join("\n");
     if (out.length <= cap && (yield out) <= budget) return out;
+    if (!kept.length && !short) {
+      short = true;
+      continue;
+    }
     if (!kept.length) throw tooSmall();
     for (const [,r] of kept.splice(Math.floor(kept.length * 0.95))) omitted[r]++;
   }

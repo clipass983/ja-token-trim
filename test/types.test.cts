@@ -13,3 +13,5 @@ const original: string | undefined = context.retrieve(result.id);
 trim.default.compress(text);
 // @ts-expect-error A cache miss returns undefined
 const guaranteed: string = context.retrieve(result.id);
+// @ts-expect-error CommonJS exposes crush and retrieve directly
+context.default.retrieve(result.id);

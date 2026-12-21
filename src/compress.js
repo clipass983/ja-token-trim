@@ -63,13 +63,17 @@
     var re = new RegExp(PROTECT_RE), match;
     while ((match = re.exec(text))) {
       var token = match[0];
-      if (match[2] || token[0] === "`") {
-        re.lastIndex = codeEnd(text, re.lastIndex, match[2] || token, match[1]);
-      }
-      if (token === '"' && text[match.index - 1] === "\\") {
+      if (/^[`「」『』“”"]/.test(token) && text[match.index - 1] === "\\") {
         var slash = match.index;
         while (text[slash - 1] === "\\") slash--;
-        if ((match.index - slash) % 2) continue;
+        if ((match.index - slash) % 2) {
+          // The escape consumes only the first tick of a possible run.
+          if (token[0] === "`") re.lastIndex = match.index + 1;
+          continue;
+        }
+      }
+      if (match[2] || token[0] === "`") {
+        re.lastIndex = codeEnd(text, re.lastIndex, match[2] || token, match[1]);
       }
       if (!match[2] && /^(?: {4}|\t)/.test(token)) {
         if (!quotes.length) protect(match.index, re.lastIndex);
@@ -181,7 +185,7 @@
   var ACTION = "確認|検討|連絡|相談|提案|案内|指摘|協力|対応|入力|選択|利用|使用|回答|報告|共有|参加|登録|購入|予約|注文|説明|返信|提出|送付|参照|記入|指定|修正|注意|了承|理解";
   function requestAfter(prefix) {
     // Causatives can ask for permission even without a named actor.
-    return new RegExp(prefix + "(?!(?<=させて)いただけ)" + REQUEST.source, "g");
+    return new RegExp(prefix + "(?!(?<=[わかがさたなばまら]せて)(?:いただ|くださいませんか))" + REQUEST.source, "g");
   }
 
   // Require a comma and Japanese prose after the opening. Keep list markers.
@@ -203,7 +207,7 @@
     [/ご(意見|感想|助言|回答)をいただけ(?:ますと幸いです|れば幸いです|ると助かります)(?=$|[。！？!?\r\n])/g, "$1をください"],
     [requestAfter("(て|んで|いで)"), "$1"],
     [/^(?:ちょっと)?教えていただきたいのですが、/gm, "質問です。"],
-    [/(て|んで|いで)いただきたい/g, "$1ほしい"],
+    [/(?<![わかがさたなばまら]せ)(て|んで|いで)いただきたい/g, "$1ほしい"],
     [/お願い(?:いたします|申し上げます)(?=$|[。！？!?\r\n])/g, "お願いします"],
     [/につきまして/g, "について"],
     [/どのような/g, "どんな"],
@@ -448,18 +452,51 @@
     } };
   }
 
+  // Carry untouched intervals through each pass. Their gaps are the
+  // composed edits, even when a later rule rewrites an earlier replacement.
+  function compose(original, result, passes, changes) {
+    var spans = [{ source: 0, start: 0, end: original.length }];
+    for (var edits of passes) {
+      var kept = [], cursor = 0, delta = 0, i = 0;
+      for (var edit of edits.concat({ index: Infinity })) {
+        while (i < spans.length && spans[i].start < edit.index) {
+          var span = spans[i], start = Math.max(cursor, span.start);
+          var end = Math.min(edit.index, span.end);
+          if (start < end) kept.push({ source: span.source + start - span.start,
+            start: start + delta, end: end + delta });
+          if (span.end > edit.index) break;
+          i++;
+        }
+        if (edit.index === Infinity) break;
+        cursor = edit.index + edit.before.length;
+        delta += edit.after.length - edit.before.length;
+      }
+      spans = kept;
+    }
+    var from = 0, to = 0;
+    spans.push({ source: original.length, start: result.length, end: result.length });
+    for (var keptSpan of spans) {
+      if (from !== keptSpan.source || to !== keptSpan.start)
+        recordChanges(original.slice(from, keptSpan.source), result.slice(to, keptSpan.start), from, changes);
+      from = keptSpan.source + keptSpan.end - keptSpan.start;
+      to = keptSpan.end;
+    }
+  }
+
   // Only return a verified fixed point. Each accepted pass strictly
   // shortens the string. Cap latency on deep chains by returning the
   // original (the same deterministic run will decline it again).
   function run(text, level, options, changes) {
-    var current = text, first = changes && [];
+    var current = text, passes = changes && [];
     for (var pass = 0; pass < 4; pass++) {
-      var next = once(current, level, options, pass === 0 ? first : undefined);
+      var edits = changes && [];
+      var next = once(current, level, options, edits);
+      if (changes && next !== current) passes.push(edits);
       // User dictionaries specify an ordered, single substitution pass.
       if (next === current || (options && options.customDict && options.customDict.length)) {
         if (changes && next !== text) {
-          if (pass <= 1) for (var edit of first) changes.push(edit);
-          else recordChanges(text, next, 0, changes);
+          if (passes.length === 1) for (var edit of passes[0]) changes.push(edit);
+          else compose(text, next, passes, changes);
         }
         return next;
       }

@@ -62,3 +62,11 @@ crush(input, { maxChars: "48" });
 retrieve("id", { start: 1 });
 // @ts-expect-error Cache IDs are strings
 retrieve(1);
+
+const rootApi: { compress: typeof compress, compressWithDiff: typeof compressWithDiff,
+  estimateTokens: typeof estimateTokens, countTokens: typeof countTokens } = trim;
+const crushApi: { crush: typeof crush, retrieve: typeof retrieve } = context;
+// @ts-expect-error The default is the API itself
+trim.default.compress(input);
+// @ts-expect-error The default is the API itself
+context.default.retrieve("id");

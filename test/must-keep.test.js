@@ -144,6 +144,24 @@ function contains(text, item) {
 }
 
 const levels = ["light", "balanced", "max"];
+cases.escapes = [
+  "\\` と `ご確認ください。`",
+  "\\``ご確認ください。`",
+  "\\\"\"ご確認ください。\"",
+  "「引用\\」ご確認ください。」",
+  "『引用\\』ご確認ください。』",
+  "“引用\\”ご確認ください。”",
+  "\\\\`ご確認ください。`",
+].map(span => ["お手数ですが、" + span, [span]]);
+cases.permission = [
+  "少し休ませていただけますか",
+  "発表させていただけませんか",
+  "先に帰らせていただけますでしょうか",
+  "資料を読ませていただければ幸いです",
+  "使わせていただきたく存じます",
+  "参加させてくださいませんか",
+  "書かせていただけますか",
+].map(request => ["お手数ですが、" + request + "。", [request.replace(/です$/, "")]]);
 // Keep the entire near miss. The independent preface exercises compression at every level.
 cases.politeBoundaries = [
   "ご協力ありがとうございましたとは言わない",

@@ -77,3 +77,11 @@ for (const [name,text] of Object.entries(fixtures)) {
   });
   console.log(name,scores.join("/"),"retained", diagnostics.length,"of",diagnostics.length);
 }
+
+const borderline = "ERROR bad\n" + "progress ".repeat(30);
+for (const maxChars of [50, 51, 52]) {
+  const preview = crush(borderline, {budget:100, maxChars});
+  assert.match(preview.text, /^ERROR bad\n\[omitted D1 retrieve/);
+  assert(preview.text.length <= maxChars);
+  assert.equal(retrieve(preview.id), borderline);
+}

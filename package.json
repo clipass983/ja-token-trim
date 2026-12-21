@@ -49,14 +49,14 @@
   "version": "0.6.1",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
       "import": "./src/index.mjs",
+      "types": "./src/index.d.ts",
       "require": "./src/compress.js",
       "default": "./src/compress.js"
     },
     "./crush": {
-      "types": "./src/crush.d.ts",
       "import": "./src/crush.mjs",
+      "types": "./src/crush.d.ts",
       "require": "./src/crush.js",
       "default": "./src/crush.js"
     },
