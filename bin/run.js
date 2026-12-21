@@ -11,7 +11,11 @@ function preview(bytes, level, formatter) {
     const text = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(bytes);
     // Keep control sequences (including ANSI escapes) completely intact.
     if (/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f]/.test(text)) return bytes;
-    const result = crush(text, { level, formatter });
+    // An absent hint would trigger automatic formatter and kind detection.
+    if (!formatter) return bytes;
+    const generic = formatter === "generic";
+    if (generic && !text.split("\n").every(line => !line || /^(INFO|DEBUG|TRACE) /.test(line))) return bytes;
+    const result = crush(text, generic ? { level, kind: "log" } : { level, formatter });
     if (!result.truncated || text.includes(result.id)) return bytes;
     const out = Buffer.from(result.text.replaceAll(", id=" + result.id + "]", "]"));
     if (out.length < bytes.length) return out;
@@ -23,18 +27,27 @@ function preview(bytes, level, formatter) {
 
 async function capture(input, output, level, formatter, measure, budget) {
   let buffer = Buffer.allocUnsafe(limit), size = 0;
-  async function write(chunk) {
-    if (!output.write(chunk)) await once(output, "drain");
+  // Queue writes without pausing input reads: awaiting drain inside the read
+  // loop lets the child pipe fill and breaks writers using blocking writes.
+  let queue = Promise.resolve(), queued = 0;
+  function write(chunk) {
+    queued += chunk.length;
+    queue = queue.then(async () => {
+      queued -= chunk.length;
+      if (!output.write(chunk)) await once(output, "drain");
+    });
   }
   for await (const chunk of input) {
     if (size + chunk.length <= limit) chunk.copy(buffer, size);
     else {
-      if (buffer) await write(buffer.subarray(0, size));
+      if (buffer) write(buffer.subarray(0, size));
       buffer = null;
-      await write(chunk);
+      write(chunk);
+      if (queued > 4 * 1024 * 1024) await queue;
     }
     size += chunk.length;
   }
+  await queue;
   if (!buffer || !size) return [size, size];
   const start = performance.now();
   const original = buffer.subarray(0, size);
@@ -87,10 +100,11 @@ module.exports = async function run(args, usage) {
     } else if (!mode && ["--raw", "--capture"].includes(flag)) mode = flag;
     else usage(help);
   }
-  const formatter = commandFormat(args.slice(split + 1));
+  const formatter = commandFormat(args.slice(split + 1), "generic");
   if (budget && (mode === "--raw" || guard)) usage("--budget is incompatible with --raw and --token-guard");
-  if (budget && !mode && process.stdin.isTTY) mode = "--capture";
-  const raw = mode === "--raw" || (!mode && process.stdin.isTTY);
+  const tty = require("node:tty").isatty(0);
+  if (budget && !mode && tty) mode = "--capture";
+  const raw = mode === "--raw" || (!mode && tty);
   if (guard && !tokenizer) usage("--token-guard requires --tokenizer");
   let measure;
   if (tokenizer) {
@@ -98,11 +112,23 @@ module.exports = async function run(args, usage) {
     catch (error) { return usage(error.message); }
   }
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
-  const forward = signal => child.kill(signal);
+  // Keep interactive jobs in the foreground group. For captured or redirected jobs,
+  // descendants can retain the pipes even after the direct child exits.
+  const group = process.platform !== "win32" && !(tty && raw);
+  function forward(signal) {
+    if (!child?.pid) return;
+    if (!group) return child.kill(signal);
+    try { process.kill(-child.pid, signal); }
+    catch (error) { if (error.code !== "ESRCH") throw error; }
+  }
   let child;
   try {
-    child = spawn(args[split + 1], args.slice(split + 2), {
-      shell: false, stdio: raw ? "inherit" : [mode ? "ignore" : "inherit", "pipe", "pipe"]
+    const command = args[split + 1];
+    if (process.platform === "win32" && isBatch(command, process.platform, process.env,
+      process.cwd(), file => require("node:fs").statSync(file, { throwIfNoEntry: false })?.isFile()))
+      throw new Error("Windows .cmd/.bat shims require a shell. Use a native .exe or node script.js.");
+    child = spawn(command, args.slice(split + 2), {
+      shell: false, detached: group, stdio: raw ? "inherit" : [tty ? "ignore" : "inherit", "pipe", "pipe"]
     });
     for (const signal of signals) process.on(signal, forward);
     const [[code, signal], stdout, stderr] = await Promise.all([
@@ -126,10 +152,31 @@ module.exports = async function run(args, usage) {
       process.kill(process.pid, signal);
     }
   } catch (error) {
-    if (child?.pid && child.exitCode === null) child.kill();
+    if (child?.pid && child.exitCode === null) forward("SIGTERM");
     console.error("jtt run:", error.message);
     process.exitCode = error.code === "ENOENT" ? 127 : 126;
   } finally {
     for (const signal of signals) process.off(signal, forward);
   }
 };
+
+// Never send user arguments through cmd.exe. Probe Windows search candidates
+// only to diagnose batch shims, leaving native execution to shell-free spawn.
+function isBatch(command, platform, env, cwd, exists) {
+  if (platform !== "win32") return false;
+  const path = require("node:path").win32;
+  if (/\.(cmd|bat)$/i.test(command)) return true;
+  if (/\.(com|exe)$/i.test(command)) return false;
+  const dirs = /[\\/:]/.test(command) ? [cwd] :
+    [cwd, ...(env.PATH || "").split(";").map(dir => dir.replace(/^"|"$/g, ""))];
+  const extensions = (env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";");
+  for (const dir of dirs) {
+    const base = path.resolve(cwd, dir, command);
+    for (const ext of extensions) {
+      if (/^\.(com|exe|cmd|bat)$/i.test(ext) && exists(base + ext))
+        return /^\.(cmd|bat)$/i.test(ext);
+    }
+  }
+  return false;
+}
+module.exports.isBatch = isBatch;

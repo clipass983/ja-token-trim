@@ -1,25 +1,42 @@
 "use strict";
 
-function commandFormat([exe, ...args]) {
-  let name = exe.split(/[\\/]/).pop().replace(/\.(exe|cmd)$/, "");
+function commandFormat([exe, ...args], generic) {
+  let name = exe.split(/[\\/]/).pop().replace(/\.(exe|cmd)$/i, "");
   if (/^(npm|pnpm|yarn)$/.test(name)) {
     const task = args[0] === "run" ? args[1] : args[0];
-    if (/^(i|install|ci|add|build)$/.test(task) || (!task && name !== "npm")) return "build";
-    if (/^(test|t)$/.test(task)) return "tests";
+    if (!task && !args.length && name !== "npm") return "build";
+    if (/^(i|install|ci|add|build|test|t)$/.test(task)) {
+      if (args.length !== (args[0] === "run" ? 2 : 1)) return;
+      return /^(test|t)$/.test(task) ? "tests" : "build";
+    }
+    if (name === "npm") return;
   }
-  if (/^(npx|pnpm|yarn|bunx)$/.test(name)) name = args.shift();
-  if (/^(webpack|vite|next)$/.test(name)) return "build";
-  if (name === "find" || (name === "rg" && args.includes("--files"))) return "files";
+  const wrapped = /^(npx|pnpm|yarn|bunx)$/.test(name);
+  if (wrapped) name = args.shift();
+  // Only accept known option shapes. A positional argument can itself be a
+  // subcommand name, and an unknown option may select a machine format.
+  const accepts = flags => args.every(a => !a.startsWith("-") || flags.includes(a));
   if (name === "git") {
-    const sub = args.find(a => /^(diff|status|log|show)$/.test(a));
-    return sub;
+    const sub = args.shift();
+    if (sub === "status" && accepts(["--porcelain", "--short", "-s"])) return sub;
+    if (sub === "log" && accepts(["--oneline"])) return sub;
+    if ((sub === "diff" || sub === "show") && accepts([])) return sub;
+    return;
   }
-  if (/^(jest|vitest|pytest|py\.test)$/.test(name) ||
-      (name === "node" && args.includes("--test")) ||
-      (/^(cargo|go)$/.test(name) && /^(test|t)$/.test(args[0])) ||
-      (/^python3?$/.test(name) && args.includes("pytest"))) return "tests";
-  if (/^(grep|rg)$/.test(name)) return "search";
-  if (name === "tsc" || name === "eslint") return name;
+  if (name === "rg" && args[0] === "--files" && args.slice(1).every(a => !a.startsWith("-"))) return "files";
+  if (name === "grep" || name === "rg")
+    return accepts(["-n", "-H", "-nH", "-Hn", "--line-number", "-i", "-r"]) ? "search" : undefined;
+  if (name === "find") return accepts([]) ? "files" : undefined;
+  if (/^(webpack|vite|next)$/.test(name))
+    return (!args.length || (args.length === 1 && args[0] === "build")) ? "build" : undefined;
+  if (name === "node" && args[0] === "--test") args.shift();
+  else if (/^(cargo|go)$/.test(name)) {
+    if (!/^(test|t)$/.test(args.shift())) return;
+  } else if (/^python3?$/.test(name)) {
+    if (args.shift() !== "-m" || args.shift() !== "pytest") return;
+  } else if (name === "tsc" || name === "eslint") return accepts(["--noEmit"]) ? name : undefined;
+  else if (!/^(jest|vitest|pytest|py\.test)$/.test(name)) return wrapped ? undefined : generic;
+  if (accepts(["-v"])) return "tests";
 }
 
 function add(map, key, value) {
