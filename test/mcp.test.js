@@ -191,7 +191,7 @@ require("node:test")("workspace checks precede descriptor reads", async t => {
   fs.writeFileSync(file,"public");
   fs.writeFileSync(outside,"secret");
   const upper = path.join(dir,"PROJECT","safe");
-  if (process.platform === "win32") assert.equal(JSON.parse(await read(upper)).text,"public");
+  if (process.platform === "win32" || process.platform === "darwin") assert.equal(JSON.parse(await read(upper)).text,"public");
   else await assert.rejects(read(upper),/Outside/);
   for (const name of [".ENV",".Git/config",".NpMrC"]) await assert.rejects(read(name),/Sensitive/);
 

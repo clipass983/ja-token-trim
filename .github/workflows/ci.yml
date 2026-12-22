@@ -15,7 +15,14 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install --ignore-scripts
       - run: npm run test:types
-      - run: node test/compress.test.js
+      - name: compress.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/compress.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
       - name: test crush
         shell: bash
         run: |
@@ -24,13 +31,62 @@ jobs:
           code=$?
           if [ $code -ne 0 ]; then tail -c 3000 /tmp/crush.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
           exit $code
-      - run: node test/budget.test.js
-      - run: node test/must-keep.test.js
-      - run: node test/packaging.test.mjs
-      - run: node test/run.test.js
-      - run: node test/formatters.test.js
-      - run: node test/tokenizer.test.js
-      - run: node test/r5.test.js
+      - name: budget.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/budget.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: must-keep.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/must-keep.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: packaging.test.mjs
+        shell: bash
+        run: |
+          set +e
+          node test/packaging.test.mjs > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: run.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/run.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: formatters.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/formatters.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: tokenizer.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/tokenizer.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: r5.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/r5.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
       - name: test mcp
         shell: bash
         run: |
@@ -39,10 +95,38 @@ jobs:
           code=$?
           if [ $code -ne 0 ]; then tail -c 3000 /tmp/mcp.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
           exit $code
-      - run: node test/history.test.js
-      - run: node test/r9.test.js
-      - run: node test/init.test.js
-      - run: node test/r13.test.js
+      - name: history.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/history.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: r9.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/r9.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: init.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/init.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
+      - name: r13.test.js
+        shell: bash
+        run: |
+          set +e
+          node test/r13.test.js > /tmp/t.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/t.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
       - run: npm run test:pack
   benchmark:
     runs-on: ubuntu-latest
