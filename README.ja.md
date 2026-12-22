@@ -18,21 +18,27 @@
 
 Node.js 22 または 24 を推奨します。18 と 20 はサポート終了（EOL）のため、互換性の確認のみ行います。
 
-Node.js 18 以上と Bash を使い、このリポジトリのルートから開発版をグローバルにインストールします。最後のコマンドは標準入出力で MCP クライアントの接続を待ちます。
+繰り返し使う場合は、npm レジストリから一度インストールします。
 
-```bash
-npm install -g .
-jtt run --capture -- printf 'INFO ready\n%.0s' {1..10}
-echo 'ご確認いただけますでしょうか。' | jtt
-ja-token-trim-mcp
+```sh
+npm install -g ja-token-trim
 ```
 
-日本語の依頼文は「確認して。」になります。コマンドの出力は、圧縮前の同じ「INFO ready」10行から次の2行になります。
+npm のグローバル実行ファイルの場所を PATH に追加してください。既存のコマンドと `jtt` が競合する場合は `ja-token-trim` を使えます。単発なら `npx -y --package=ja-token-trim jtt --help` で試せます。インストール時や npx での取得時には通信が必要な場合があります。インストール後はオフラインで実行できます。
 
-```text
-INFO ready
-[... 9 repeats omitted]
+**プロンプトの確認** — `AGENTS.md` があるディレクトリで、ファイルを書き換えずに推定削減量を確認します。
+
+```sh
+jtt --audit AGENTS.md
 ```
+
+**コマンド出力のプレビュー** — ファイルは不要です。Bash または PowerShell で実行できます。
+
+```sh
+jtt run --capture --stats -- node -e "console.log('INFO ready\n'.repeat(10))"
+```
+
+標準出力には `INFO ready` と `[... 9 repeats omitted]`、末尾に空行が表示されます。`--stats` は標準エラー出力にバイト数を表示します（標準出力は 111 → 36、子プロセスの標準エラー出力は 0 → 0）。
 
 ## 仕組み
 
@@ -285,6 +291,7 @@ const result = compressWithDiff("ご確認ください。ありがとうござ�
 
 ```sh
 ja-token-trim --diff CLAUDE.md
+jtt --preset coding --diff AGENTS.md
 ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
 ```
 
@@ -396,5 +403,9 @@ MCP のリクエストは JSON の記号やエスケープを含めて 1 行あ�
 実出力に寄せた架空のツール出力コーパス（`npm run benchmark:crush:realistic`、69,526文字、実ユーザーデータなし）では合計文字数が78.7%削減され、保持チェックの漏れはありませんでした。
 
 繰り返しや整形済み JSON を含む合成例 12 件の結果です。実際の節約量は入力の構造、トークナイザー、原文の再取得頻度によって変わります。形式や外れ値の判定には限界があり、重要な行が省略されたり順序が変わったりします。JSON の解析、コードの実行、正確な文言の確認には原文を使ってください。
+
+## 開発に参加する場合
+
+チェックアウトしたコードを試すには、リポジトリのルートで `npm install -g .` を実行します。
 
 ライセンス: MIT。English README: [README.md](README.md)

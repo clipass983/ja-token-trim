@@ -18,21 +18,27 @@ Japanese is token-expensive: polite, redundant phrasing burns context and rate-l
 
 Node.js 22 or 24 is recommended. Node.js 18 and 20 are EOL and tested for compatibility only.
 
-From this checkout with Node.js 18+ and Bash, install the unreleased CLI locally in your global npm prefix. The final command starts an MCP server that waits for a client on stdio.
+For repeated use, install once from the npm registry.
 
-```bash
-npm install -g .
-jtt run --capture -- printf 'INFO ready\n%.0s' {1..10}
-echo 'ご確認いただけますでしょうか。' | jtt
-ja-token-trim-mcp
+```sh
+npm install -g ja-token-trim
 ```
 
-The Japanese request becomes `確認して。` The command prints ten identical `INFO ready` lines before compression. Its preview is
+Make sure npm’s global binaries are on your PATH. If another command already uses `jtt`, use `ja-token-trim` instead. For a one-off, try `npx -y --package=ja-token-trim jtt --help`. Installation and npx may need registry access. The installed CLI works offline.
 
-```text
-INFO ready
-[... 9 repeats omitted]
+**Audit a prompt** — In a directory containing `AGENTS.md`, report estimated savings without changing the file.
+
+```sh
+jtt --audit AGENTS.md
 ```
+
+**Preview command output** — Run this independently in Bash or PowerShell. No input file is needed.
+
+```sh
+jtt run --capture --stats -- node -e "console.log('INFO ready\n'.repeat(10))"
+```
+
+The preview prints `INFO ready`, then `[... 9 repeats omitted]` and a blank line. `--stats` reports byte counts on stderr (stdout 111 → 36 bytes, child stderr 0 → 0 bytes).
 
 ## How it works
 
@@ -296,6 +302,7 @@ const result = compressWithDiff("ご確認ください。ありがとうござ�
 
 ```sh
 ja-token-trim --diff CLAUDE.md
+jtt --preset coding --diff AGENTS.md
 ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
 ```
 
@@ -417,6 +424,10 @@ See [examples/claude-code-hook.md](examples/claude-code-hook.md) for auditing/co
 ## What it protects
 
 Code fences, inline code, URLs, emails, 「…」/『…』 quotes, numbers with separators, negations and prohibitions (ではない / てはいけない …), plus your `protectWords`. If compression would not shrink the text, the original is returned unchanged.
+
+## For contributors
+
+To test your checkout, run `npm install -g .` from the repository root.
 
 ## License
 

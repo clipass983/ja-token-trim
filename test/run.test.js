@@ -24,7 +24,22 @@ function child(script, options = [], ...args) {
     'const write = require("fs").writeSync;' + script, "--", ...args);
 }
 assert.equal(require("../package.json").bin.jtt, "bin/cli.js");
-const args = ["a b", "'quoted\"", "$HOME", "*", "--stats", "a;b"];
+const topHelp = run(cli, "", "--help");
+assert.equal(topHelp.status, 0);
+assert.match(String(topHelp.stdout), /jtt run --help/);
+for (const flag of ["--help", "-h"]) {
+  const help = launch(flag);
+  assert.equal(help.status, 0);
+  assert.equal(String(help.stderr), "");
+  for (const term of ["Usage: jtt run", "TTY", "--capture", "--raw", "256 KiB", "no retrieval"])
+    assert.ok(String(help.stdout).includes(term), term);
+}
+for (const argv of [[], ["--"], ["--capture"], ["--unknown", "--", process.execPath]]) {
+  const invalid = launch(...argv);
+  assert.equal(invalid.status, 2);
+  assert.match(String(invalid.stderr), /Usage: jtt run/);
+}
+const args = ["--help", "-h", "a b", "'quoted\"", "$HOME", "*", "--stats", "a;b"];
 const split = child('write(1,JSON.stringify(process.argv.slice(1)));write(2,"oops");process.exit(37)', [], ...args);
 assert.equal(split.status, 37);
 assert.deepEqual(JSON.parse(split.stdout), args);
