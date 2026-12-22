@@ -15,7 +15,20 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install --ignore-scripts
       - run: npm run test:types
-      - run: npm test
+      - run: node test/compress.test.js
+      - run: node test/crush.test.js
+      - run: node test/budget.test.js
+      - run: node test/must-keep.test.js
+      - run: node test/packaging.test.mjs
+      - run: node test/run.test.js
+      - run: node test/formatters.test.js
+      - run: node test/tokenizer.test.js
+      - run: node test/r5.test.js
+      - run: node test/mcp.test.js
+      - run: node test/history.test.js
+      - run: node test/r9.test.js
+      - run: node test/init.test.js
+      - run: node test/r13.test.js
       - run: npm run test:pack
   benchmark:
     runs-on: ubuntu-latest
