@@ -42,8 +42,9 @@ function acquire(lock) {
 // Use an existing, dedicated directory. Never follow links or overwrite files.
 function access(directory, id, original, clear) {
   if (!directory || (!clear && !/^[a-f0-9]{16}$/.test(id))) throw new Error("Expected cache directory and 16-digit hex id");
-  const dir = path.resolve(directory);
-  if (fs.realpathSync(dir) !== dir) throw new Error("Cache directory must not contain symbolic links");
+  // Canonicalize so symlinked parents (macOS /tmp, Windows short names)
+  // work; entry-level link checks below still reject unsafe entries.
+  const dir = fs.realpathSync(path.resolve(directory));
   const file = path.join(dir, "jtt-" + id + ".utf16");
   const lock = path.join(dir, ".jtt-lock");
   const owner = acquire(lock);
