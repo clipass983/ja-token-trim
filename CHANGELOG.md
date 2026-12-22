@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-22)
 
 ### Release scope and fixes
 
@@ -33,6 +33,7 @@
 
 - Added the coding preset to the browser demo and TypeScript declarations for the legacy `ja-token-trim/src/compress` entry point.
 - Expanded CI to Linux, macOS and Windows on Node 18, 20 and 24. Added contribution guidelines, a formatter request form and a pull request template.
+- Tradeoffs: realistic balanced is 9.1% chars (o200k_base 5.5%) after actor preservation, short-prompt balanced fell from 24.6% to 21.5% for idempotence, and short compression takes about 2.3x longer in absolute terms that remain sub-millisecond. Must-keep grew to 606/606; crush realistic preview is 78.7%. `jtt init`, `jtt stats` and token budgets remain experimental.
 
 ## 0.6.1 (2026-12-21)
 - `crush()` now checks the 50 MiB cache limit before JSON parsing, hashing or splitting, so oversized explicit-JSON input is rejected with `RangeError` without running `JSON.parse` on it.

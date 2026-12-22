@@ -46,7 +46,7 @@
     "benchmark:crush:realistic": "node benchmark/crush-realistic-run.js"
   },
   "types": "src/index.d.ts",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "exports": {
     ".": {
       "import": "./src/index.mjs",
