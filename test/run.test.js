@@ -49,6 +49,7 @@ const line = "INFO processed request 123 successfully\n";
 const log = n => `write(1,${JSON.stringify(line)}.repeat(${n}))`;
 const compressed = child(log(4000), ["--capture", "--level", "max", "--stats"]);
 assert.equal(compressed.status, 0);
+assert.doesNotMatch(String(compressed.stderr), /jtt retrieve|stdin was not saved|Read the source file|id=/);
 assert.match(String(compressed.stdout), /3999 repeats omitted/);
 assert.doesNotMatch(String(compressed.stdout), /id=|\[jtt\]/);
 assert.match(String(compressed.stderr), /stdout 160000 -> /);

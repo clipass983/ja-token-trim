@@ -15,10 +15,11 @@ const preview = { ...budget, level: { enum: ["light", "balanced", "max"], type: 
 function tool(name, description, properties, required) {
   return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } };
 }
+const retrieval = " In the same session, call retrieve_original with the returned id and optional 1-based inclusive range {start, end}.";
 const tools = [
-  tool("read_compressed_file", "Preview workspace UTF-8 file with retrieval id and optional numbered outline.", { path: string, ...preview }, ["path"]),
-  tool("search_compressed", "Find literal matches grouped by file. Optional basename glob supports *.", { pattern: string, path: string, glob: string, ...budget }, ["pattern"]),
-  tool("git_diff_summary", "Summarize supplied Git diff text without invoking Git.", { text: string, ...budget }, ["text"]),
+  tool("read_compressed_file", "Preview workspace UTF-8 file with retrieval id and optional numbered outline." + retrieval, { path: string, ...preview }, ["path"]),
+  tool("search_compressed", "Find literal matches grouped by file. Optional basename glob supports *. Narrow the query or use read_compressed_file on a matching file.", { pattern: string, path: string, glob: string, ...budget }, ["pattern"]),
+  tool("git_diff_summary", "Summarize supplied Git diff text without invoking Git." + retrieval, { text: string, ...budget }, ["text"]),
   tool("compression_stats", "Compare preview sizes for exactly one of text or workspace path.", { text: string, path: string, ...preview }, []),
 ];
 
@@ -191,4 +192,4 @@ async function run(tool, a, crush) {
   }
   return JSON.stringify(stats);
 }
-module.exports = { tools, run };
+module.exports = { tools, run, retrieval };

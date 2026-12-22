@@ -439,3 +439,57 @@ test("JSON cache boundaries and parse ordering in an isolated process", () => {
   assert.ifError(child.error);
   assert.equal(child.status, 0);
 });
+
+test("plain shortened previews give one next step per successful result", () => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"private & cache "));
+  const key = "JA_TOKEN_TRIM_CACHE_DIR", previous = process.env[key];
+  const input = sample("api.json");
+  const cli = (...args) => run("../bin/cli",input,"--crush","--max-chars","48",...args);
+  const hint = /jtt retrieve|stdin was not saved|Read the source file/;
+  try {
+    delete process.env[key];
+    const plain = cli("--stats");
+    assert.equal(plain.stdout,"fa[... diagnostics omitted, id=61c3a9955801be25]");
+    assert.equal(plain.stdout,cli().stdout);
+    assert.equal(plain.stderr.match(/stdin was not saved/g).length,1);
+    assert.equal(cli("--stats","--json").stdout,cli("--json").stdout);
+    for (const result of [cli(), cli("--stats","--json"), cli("--stats","--audit"),
+      run("../bin/cli","short","--crush","--stats")]) assert.doesNotMatch(result.stderr,hint);
+    const originals = [input,"INFO sample\r\n".repeat(100)+"終"];
+    const files = originals.map((text,i) => {
+      const file = path.join(dir,"input "+i);
+      fs.writeFileSync(file,text);
+      return file;
+    });
+    assert.equal(cli("--stats",...files).stderr.match(/Read the source file/g).length,2);
+    const failed = cli("--stats","--cache-dir",files[0]);
+    assert.notEqual(failed.status,0);
+    assert.doesNotMatch(failed.stderr,hint);
+    const counter = path.join(dir,"counter.cjs");
+    fs.writeFileSync(counter,"module.exports = text => text.length === 48 ? 2 : 1");
+    const guarded = cli("--stats","--tokenizer",counter,"--token-guard");
+    assert.equal(guarded.stdout,input);
+    assert.doesNotMatch(guarded.stderr,hint);
+    process.env[key] = path.join(dir,"missing");
+    const batch = cli("--stats","--cache-dir",dir,...files);
+    assert.equal(batch.status,0,batch.stderr);
+    const reports = batch.stderr.split("\n").filter(line => line.includes("jtt retrieve"));
+    assert.equal(batch.stderr.match(/jtt retrieve/g).length,2);
+    originals.forEach((text,i) => {
+      const id = crush(text).id;
+      assert(reports[i].includes(files[i]));
+      assert(reports[i].endsWith("(id="+id+") jtt retrieve "+id+" --cache-dir DIR (DIR is the same private directory)"));
+      assert.equal(run("../bin/cli","","retrieve",id,"--cache-dir",dir).stdout,text);
+    });
+    process.env[key] = dir;
+    const inherited = cli("--stats");
+    assert.equal(inherited.stdout,plain.stdout);
+    assert(inherited.stderr.includes("jtt retrieve "+crush(input).id+" (in the same environment)"));
+    assert(!inherited.stderr.includes(dir));
+    assert.equal(run("../bin/cli","","retrieve",crush(input).id).stdout,input);
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

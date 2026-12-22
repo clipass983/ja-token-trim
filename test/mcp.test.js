@@ -79,6 +79,13 @@ try {
   const files = fs.readdirSync(root);
   const {call,oversized,run} = session();
   call(null,{},tools => {
+    const description = name => tools.find(t => t.name === name).description;
+    for (const name of ["crush_context","read_compressed_file","git_diff_summary"]) {
+      assert.match(description(name),/same session.*retrieve_original.*returned id.*optional 1-based inclusive range/);
+      assert.equal(description(name).match(/retrieve_original/g).length,1);
+    }
+    assert.match(description("search_compressed"),/Narrow.*read_compressed_file/);
+    assert.doesNotMatch(description("search_compressed"),/retrieve_original|\bid\b/);
     for (const name of ["read_compressed_file","search_compressed","git_diff_summary","compression_stats",
       "crush_context","retrieve_original","estimate_tokens","compress_japanese_prompt"]) assert(tools.some(t => t.name === name));
   });
@@ -105,7 +112,10 @@ try {
   });
   for (const glob of [path.join(tmp,"*"),"**/*","../*"]) call("search_compressed",{pattern:"needle",glob});
   call("search_compressed",{pattern:"needle",glob:"*.txt"},out => assert.equal(out,'"other.txt"\n1: needle\n2: needle\n'));
-  call("search_compressed",{...file,pattern:"needle",maxChars:48},out => assert(out.length <= 48 && out.endsWith("[... truncated]")));
+  call("search_compressed",{...file,pattern:"needle",maxChars:48},out => {
+    assert(out.length <= 48 && out.endsWith("[... truncated]"));
+    assert.doesNotMatch(out,/id=|retrieve_original/);
+  });
   for (const path of [...denied,...links,"escape/../example.js","escape/./outside/","nested/.GiT/./config/","../outside/.",tmp+"/outside","../outside","x/../example.js",tmp,"escape/outside","chain/outside","..\\outside","%2e%2e/outside","x\0y"]) {
     call("read_compressed_file",{path});
     call("compression_stats",{path});

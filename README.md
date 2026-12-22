@@ -457,6 +457,10 @@ Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-tr
 
 Library and MCP results include heuristic `originalTokens` and `crushedTokens`. Set `maxChars` (CLI `--max-chars`, minimum 48) to cap each preview including markers. If the structural preview is still too long, you get a sample prioritizing diagnostic lines or a prefix. CSV and TSV support one record per line. Diff previews favor changed lines and stack previews keep the first and last frames.
 
+For a shorter `--crush` preview, add `--stats` to see the next step on stderr. Without disk caching, reopen the source file or save stdin yourself before piping it in. With `--cache-dir`, replace `DIR` with the same private directory, quoting paths with spaces. **Budget mode** shows a shortcut in the preview. Append `--cache-dir DIR` to its `jtt retrieve ID` if you set the directory explicitly. With inherited `JA_TOKEN_TRIM_CACHE_DIR`, run the shortcut in the same environment.
+
+In the library, call `retrieve(result.id, range)` in the same process. The optional `range` uses 1-based line numbers and includes both endpoints.
+
 For cross-process CLI retrieval, use an existing private directory dedicated to this cache. Run `ja-token-trim --crush --cache-dir DIR build.log`, then `ja-token-trim retrieve ID --cache-dir DIR`. You can also set `JA_TOKEN_TRIM_CACHE_DIR`. The cache stores full originals in plaintext, including any credentials or personal data. Avoid shared or synced directories. Setting the environment variable enables disk storage for every CLI `--crush` run that inherits it. The CLI evicts oldest writes above 200 entries or 50 MiB. Entries expire 24 hours after creation and are removed on the next access. Expired files can remain indefinitely without another access. Run `ja-token-trim --clear-cache --cache-dir DIR` to delete all cache entries in that directory. Concurrent access fails while locked. After a crash, wait a minute before retrying.
 
 ### Synthetic agent traces

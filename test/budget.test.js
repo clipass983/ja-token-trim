@@ -46,6 +46,9 @@ try {
   const modulePath = dir+"/counter.cjs";
   fs.writeFileSync(modulePath,"module.exports = async text => text.length");
   const measured = cli("--budget","160","--tokenizer",modulePath,"--cache-dir",dir);
+  const withStats = cli("--budget","160","--tokenizer",modulePath,"--cache-dir",dir,"--stats");
+  assert.equal(withStats.stdout,measured.stdout);
+  assert.equal((withStats.stdout+withStats.stderr).match(/jtt retrieve/g).length,1);
   assert.equal(measured.status,0,measured.stderr);
   assert(measured.stdout.length <= 160 && measured.stdout.includes("ERROR"));
   const captured = cli("run","--budget=100","--tokenizer",modulePath,"--",process.execPath,"-e",

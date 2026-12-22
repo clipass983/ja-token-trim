@@ -31,6 +31,7 @@ const { meter, summary, parseBudget, budgetPreview } = require("./measure");
 let tokenizer, guard = false;
 const files = [];
 const diskCache = require("./cache");
+let explicitCache = false;
 let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars, budget;
 function usage(message) {
   console.error(message);
@@ -55,6 +56,7 @@ for (let i = 0; i < args.length; i++) {
   }
   else if (a === "--clear-cache") clearing = true;
   else if (a === "--cache-dir") {
+    explicitCache = true;
     cacheDir = args[++i];
     if (!cacheDir || cacheDir.startsWith("-")) {
       usage("Expected a cache directory");
@@ -95,6 +97,15 @@ for (let i = 0; i < args.length; i++) {
     usage(`Unknown option: ${a} (use -- before filenames beginning with -)`);
   } else files.push(a);
 }
+function originalHint(r) {
+  if (!stats || budget || json || audit || r.charsAfter >= r.charsBefore) return "";
+  if (!cacheDir) return files.length ? " Read the source file for the original." : " stdin was not saved.";
+  const command = `jtt retrieve ${r.id}`;
+  return explicitCache
+    ? ` ${command} --cache-dir DIR (DIR is the same private directory)`
+    : ` ${command} (in the same environment)`;
+}
+
 async function report(name, text, measure) {
   const start = performance.now();
   const reserved = check && /[\uFFFD\uE000-\uE003]/.exec(text);
@@ -105,7 +116,6 @@ async function report(name, text, measure) {
   let out = crushing ? result.text : compress(text, level, { preset });
   const measurement = measure && await measure(text, out, start);
   if (measurement?.guarded) out = text;
-  if (crushing) console.error(`[ja-token-trim] ${name} ${result.kind} ${text.length} -> ${out.length} chars (id=${result.id})`);
   const before = measurement?.before ?? result.originalTokens ?? estimateTokens(text);
   const after = measurement?.after ?? result.crushedTokens ?? estimateTokens(out);
   const pct = before ? ((1 - after / before) * 100).toFixed(1) : "0.0";
@@ -125,6 +135,9 @@ async function main(inputs, measure) {
   }
   const results = [];
   for (const [name, text] of inputs) results.push(await report(name, text, measure));
+  if (crushing) for (const r of results) {
+    console.error(`[ja-token-trim] ${r.name} ${r.kind} ${r.charsBefore} -> ${r.charsAfter} chars (id=${r.id})${originalHint(r)}`);
+  }
   if (!audit) results.forEach((r, i) =>
     history.record(crushing ? "crush" : "compress", inputs[i][1], r.out, r.ms, r));
   if (results.some(r => r.skipped)) process.exitCode = 2;

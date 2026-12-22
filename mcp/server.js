@@ -12,7 +12,7 @@ const TOOLS = [
   ...workspace.tools,
   {
     name: "crush_context",
-    description: "Summarize agent output. Returns JSON with text, counts and a process-local retrieval id.",
+    description: "Summarize agent output. Returns JSON with text, counts and an id." + workspace.retrieval,
     inputSchema: {
       type: "object", required: ["text"],
       properties: {
