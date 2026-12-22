@@ -10,13 +10,13 @@ const secret = "SECRET-PATH-AND-CONTENT";
 const input = (secret + " よろしくお願いいたします。\n").repeat(80);
 process.env.JTT_STATS_DIR = dir;
 function cli(args, env = {}, status = 0) {
-  const saved = process.env;
-  process.env = { ...saved, JTT_EXPERIMENTAL_STATS: "1", JA_TOKEN_TRIM_CACHE_DIR: "", JTT_NO_STATS: "0", ...env };
+  const saved = { ...process.env };
+  Object.assign(process.env, { JTT_EXPERIMENTAL_STATS: "1", JA_TOKEN_TRIM_CACHE_DIR: "", JTT_NO_STATS: "0", ...env });
   try {
     const r = run("../bin/cli", input, ...args);
     assert.equal(r.status, status, r.stderr);
     return r.stdout;
-  } finally { process.env = saved; }
+  } finally { for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]; Object.assign(process.env, saved); }
 }
 const report = (...flags) => JSON.parse(cli(["stats", "--json", ...flags]));
 async function test() {

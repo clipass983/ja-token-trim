@@ -136,7 +136,7 @@ async function handle(line, send, session) {
         const text = await workspace.run(tool, a, session.crush);
         send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       } catch (error) {
-        const message = error.code ? "File unavailable or invalid (" + error.code + ")" : error.message;
+        const message = error.code ? "File unavailable or invalid (" + error.code + (error.syscall ? " " + error.syscall : "") + ")" : error.message;
         send({ jsonrpc: "2.0", id, error: { code: -32602, message } });
       }
       return;

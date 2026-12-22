@@ -27,15 +27,15 @@ function session(env = {}) {
     checks.push(response => assert.equal(response.error.code,-32600));
   }
   function run() {
-    const previous = process.env;
+    const previous = {...process.env};
     try {
-      process.env = {...previous,JTT_WORKSPACE:root,JTT_ALLOW_SENSITIVE:"0",JTT_TOKENIZER:"",...env};
+      Object.assign(process.env,{JTT_WORKSPACE:root,JTT_ALLOW_SENSITIVE:"0",JTT_TOKENIZER:"",...env});
       const result = execute("../mcp/server", requests.join("\n")+"\n");
       assert.equal(result.status,0,result.stderr);
       const replies = result.stdout.trim().split("\n").map(line => JSON.parse(line));
       assert.equal(replies.length,checks.length);
       checks.forEach((check,i) => check(replies[i]));
-    } finally { process.env = previous; }
+    } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
   }
   return {call,oversized,run};
 }
@@ -137,11 +137,11 @@ try {
     second.run();
   }
   for (const dir of [path.parse(root).root,path.join(root,"missing"),path.join(root,"empty")]) {
-    const previous = process.env;
+    const previous = {...process.env};
     try {
-      process.env = {...previous,JTT_WORKSPACE:dir};
+      process.env.JTT_WORKSPACE = dir;
       assert.notEqual(execute("../mcp/server","").status,0);
-    } finally { process.env = previous; }
+    } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
   }
   const override = session({JTT_ALLOW_SENSITIVE:"1"});
   override.call("read_compressed_file",{path:".env"},out => assert.equal(JSON.parse(out).text,"needle secret"));
@@ -177,12 +177,13 @@ require("node:test")("workspace checks precede descriptor reads", async t => {
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"jtt-race-"));
   const workspace = path.join(dir,"project");
   fs.mkdirSync(workspace);
-  const previous = process.env;
+  const previous = {...process.env};
   t.after(() => {
-    process.env = previous;
+    for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
+    Object.assign(process.env, previous);
     fs.rmSync(dir,{recursive:true,force:true});
   });
-  process.env = {...previous,JTT_WORKSPACE:workspace,JTT_ALLOW_SENSITIVE:"0"};
+  Object.assign(process.env,{JTT_WORKSPACE:workspace,JTT_ALLOW_SENSITIVE:"0"});
   const { tools, run } = require("../mcp/workspace");
   const read = file => run(tools.find(tool => tool.name === "read_compressed_file"),{path:file},
     require("../src/crush").crush);
