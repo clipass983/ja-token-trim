@@ -8,11 +8,15 @@ const notice = "Tool-observed output reductions only (estimated unless measured)
 function location() {
   const root = process.env.JTT_STATS_DIR || path.join(process.env.XDG_CACHE_HOME ||
     path.join(require("node:os").homedir(), ".cache"), "ja-token-trim");
-  // Reject redirected history paths before mkdir, append, read or reset.
-  const file = path.resolve(root, "stats.jsonl");
-  for (let dir = path.dirname(file); dir !== path.dirname(dir); dir = path.dirname(dir)) {
-    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error("Linked stats directory");
+  // Canonicalize the existing ancestor so symlinked parents (macOS
+  // /var, /tmp) work; the stats file itself is still link-checked.
+  let dir = path.resolve(root);
+  const rest = [];
+  while (!fs.existsSync(dir)) {
+    rest.unshift(path.basename(dir));
+    dir = path.dirname(dir);
   }
+  const file = path.join(fs.realpathSync(dir), ...rest, "stats.jsonl");
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error("Invalid stats file");
   return file;
