@@ -302,6 +302,43 @@ Try `jdiff --stat` or `jtest node --test`. On Windows, invoke Node.js directly.
 jtt run --capture --stats -- node --test
 ```
 
+### Connect an agent over MCP (optional)
+
+Use the installed `ja-token-trim-mcp` command over stdio. Choose your client's format and manually merge the `jtt` entry, keeping existing servers. This setup never rewrites client files. **Replace `/REPLACE/with/project` with the absolute path of the smallest project directory the agent needs to read.**
+
+**Codex — `config.toml` (TOML)**
+
+```toml
+[mcp_servers.jtt]
+command = "ja-token-trim-mcp"
+args = []
+
+[mcp_servers.jtt.env]
+JTT_WORKSPACE = "/REPLACE/with/project"
+```
+
+**Claude Code — project `.mcp.json` (JSON)**
+
+```json
+{
+  "mcpServers": {
+    "jtt": {
+      "type": "stdio",
+      "command": "ja-token-trim-mcp",
+      "args": [],
+      "env": { "JTT_WORKSPACE": "/REPLACE/with/project" }
+    }
+  }
+}
+```
+
+For either format, keep `env` and change only the launch settings if needed.
+
+- For PATH or shim issues, set `command` to `"node"` and `args` to `["/absolute/path/to/ja-token-trim/mcp/server.js"]`, using the actual absolute path to the installed script.
+- Alternatively, set `command` to `"npx"` and `args` to `["-y", "--package=ja-token-trim", "ja-token-trim-mcp"]`. This may download the package at startup.
+
+Real-client smoke tests are separate from configuration and server tests. Codex CLI was verified during v0.7.0 development. Claude Code remains unverified.
+
 ## Library
 
 ES modules (Node.js 18+)

@@ -297,6 +297,43 @@ jtest() {
 jtt run --capture --stats -- node --test
 ```
 
+### MCP でエージェントを接続する（任意）
+
+インストール済みの `ja-token-trim-mcp` を stdio で起動します。クライアントに合う形式を選び、既存の設定を残して `jtt` の項目を手動で統合してください。この手順でクライアントの設定ファイルが自動で書き換わることはありません。**`/REPLACE/with/project` は、読み取りを許可する最小限のプロジェクトディレクトリの絶対パスに必ず置き換えてください。**
+
+**Codex — `config.toml` (TOML)**
+
+```toml
+[mcp_servers.jtt]
+command = "ja-token-trim-mcp"
+args = []
+
+[mcp_servers.jtt.env]
+JTT_WORKSPACE = "/REPLACE/with/project"
+```
+
+**Claude Code — プロジェクト直下の `.mcp.json` (JSON)**
+
+```json
+{
+  "mcpServers": {
+    "jtt": {
+      "type": "stdio",
+      "command": "ja-token-trim-mcp",
+      "args": [],
+      "env": { "JTT_WORKSPACE": "/REPLACE/with/project" }
+    }
+  }
+}
+```
+
+どちらの形式でも `env` はそのままにして、必要に応じて起動方法を変更できます。
+
+- PATH や shim の問題で起動できない場合は、`command` を `"node"`、`args` を `["/absolute/path/to/ja-token-trim/mcp/server.js"]` に変更し、インストール先の実際の絶対パスを指定します。
+- `command` を `"npx"`、`args` を `["-y", "--package=ja-token-trim", "ja-token-trim-mcp"]` にすると、起動時にパッケージがダウンロードされる場合があります。
+
+実クライアントでの動作確認は設定例とサーバーのテストとは別です。Codex CLI は v0.7.0 の開発時に確認済みで、Claude Code は未確認です。
+
 ### ライブラリ
 
 ES modules (Node.js 18+)

@@ -3,18 +3,28 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const execute = require("./run-script");
+if (process.argv[2] === "--check-readme") {
+  return checkReadme(process.argv[3],process.argv[4]).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "jtt-"));
 const root = path.join(tmp,"project");
 const write = (name,text) => fs.writeFileSync(path.join(root,name), text);
 const original = "export class Example {\r\n" + "  // needle 日本語\r\n".repeat(10) +
   "}\r\nfunction run(x) {\r\n  return x;\r\n}\r\n";
 const denied = [".npmrc","nested/.NPMRC",".aws/credentials","nested/.ENV","ID_RSA.backup","id_ed25519","nested/.aws/config",".env",".env.local","nested/.EnV.PrOd","nested/.GiT/config","id_rsa","cert.pem","test.KEY","id_rsa.pub","credentials.json",".git/config"];
+function toolRequest(id,name,args) {
+  return {jsonrpc:"2.0", id, method:name ? "tools/call" : "tools/list",
+    params:name ? {name,arguments:args} : {}};
+}
+
 function session(env = {}) {
   const requests = [], checks = [];
   function call(name,args,verify) {
     const id = requests.length + 1;
-    requests.push(JSON.stringify({jsonrpc:"2.0", id, method:name ? "tools/call" : "tools/list",
-      params:{name,arguments:args}}));
+    requests.push(JSON.stringify(toolRequest(id,name,args)));
     checks.push(response => {
       assert.equal(response.id,id);
       if (!verify) return assert.equal(response.error?.code,-32602,name);
@@ -216,3 +226,87 @@ require("node:test")("workspace checks precede descriptor reads", async t => {
   }
   assert.equal(reads,0);
 });
+
+// Only the two tables and JSON-compatible values used in the README example.
+function parseCodex(block) {
+  const lines = block.trim().split("\n").map(line => line.trim()).filter(Boolean);
+  assert.equal(lines.length,5);
+  assert.equal(lines[0],"[mcp_servers.jtt]");
+  assert.equal(lines[3],"[mcp_servers.jtt.env]");
+  function value(line,key) {
+    const match = /^([\w-]+)\s*=\s*(.+)$/.exec(line);
+    assert.equal(match?.[1],key);
+    return JSON.parse(match[2]);
+  }
+  return {command:value(lines[1],"command"), args:value(lines[2],"args"),
+    env:{JTT_WORKSPACE:value(lines[4],"JTT_WORKSPACE")}};
+}
+
+for (const file of ["README.md","README.ja.md"]) {
+  require("node:test")(file+" MCP examples", {timeout:15000}, async t => {
+    const doc = fs.readFileSync(path.join(__dirname,"..",file),"utf8").replace(/\r\n/g,"\n");
+    const toml = doc.match(/^```toml\n(\[mcp_servers\.jtt\]\n[\s\S]*?)\n```$/m);
+    const json = doc.match(/^```json\n(\{\s*"mcpServers"[\s\S]*?)\n```$/m);
+    assert(toml && json);
+    const claude = JSON.parse(json[1]).mcpServers.jtt;
+    assert.equal(claude.type,"stdio");
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"jtt-doc-"));
+    t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+    const workspace = path.join(dir,"project");
+    fs.mkdirSync(workspace);
+    fs.writeFileSync(path.join(workspace,"fixture.txt"),"first\nsecond\nthird\nlast");
+    fs.writeFileSync(path.join(dir,"outside"),"outside");
+
+    for (const {command,args,env} of [parseCodex(toml[1]),claude]) {
+      assert.equal(command,"ja-token-trim-mcp");
+      const script = require("../package.json").bin[command];
+      assert.equal(script,"mcp/server.js");
+      assert.deepEqual(args,[]);
+      assert.deepEqual(env,{JTT_WORKSPACE:"/REPLACE/with/project"});
+      env.JTT_WORKSPACE = workspace;
+      const previous = process.env.JTT_WORKSPACE;
+      try {
+        Object.assign(process.env,env);
+        const result = execute("./mcp.test","", "--check-readme", path.join(__dirname,"..",script), dir);
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stdout.trim(),"session complete");
+      } finally {
+        if (previous === undefined) delete process.env.JTT_WORKSPACE;
+        else process.env.JTT_WORKSPACE = previous;
+      }
+    }
+  });
+}
+
+// Like crush.test.js, use streams for interactive requests without OS socket pairs.
+async function checkReadme(script,dir) {
+  const { PassThrough } = require("node:stream");
+  const input = new PassThrough(), output = new PassThrough();
+  const serving = require(script)(input,output);
+  const lines = require("node:readline").createInterface({input:output})[Symbol.asyncIterator]();
+  async function send(request) {
+    input.write(JSON.stringify(request)+"\n");
+    const reply = JSON.parse((await lines.next()).value);
+    assert.equal(reply.jsonrpc,"2.0");
+    assert.equal(reply.id,request.id);
+    return reply;
+  }
+  const init = await send({jsonrpc:"2.0",id:1,method:"initialize",params:{}});
+  assert(init.result.capabilities.tools);
+  input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+  const list = await send(toolRequest(2));
+  for (const name of ["read_compressed_file","retrieve_original"]) {
+    assert(list.result.tools.some(tool => tool.name === name));
+  }
+  const read = await send(toolRequest(3,"read_compressed_file",{path:"fixture.txt"}));
+  const {id} = JSON.parse(read.result.content[0].text);
+  const retrieved = await send(toolRequest(4,"retrieve_original",{id,range:{start:2,end:3}}));
+  assert.equal(retrieved.result.content[0].text,"second\nthird");
+  const denied = await send(toolRequest(5,"read_compressed_file",{path:path.join(dir,"outside")}));
+  assert.equal(denied.error.code,-32602);
+  input.end();
+  await serving;
+  output.end();
+  assert.equal((await lines.next()).done,true);
+  console.log("session complete");
+}
