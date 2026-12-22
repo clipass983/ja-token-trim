@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { compress, compressWithDiff, estimateTokens } from "ja-token-trim";
+import { compress, compressWithDiff, estimateTokens, countTokens } from "ja-token-trim";
 import { crush, retrieve } from "ja-token-trim/crush";
 
 const require = createRequire(import.meta.url);
@@ -14,7 +14,7 @@ for (const file of ["README.md", "README.ja.md"]) {
   assert(!doc.includes(`npx -y ${mcpBin}`), file);
 }
 for (const [path, named] of [
-  [".", { compress, compressWithDiff, estimateTokens }],
+  [".", { compress, compressWithDiff, estimateTokens, countTokens }],
   ["./crush", { crush, retrieve }],
 ]) {
   const specifier = pkg.name + path.slice(1);

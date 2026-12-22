@@ -1,6 +1,7 @@
 {
   "bin": {
     "ja-token-trim": "bin/cli.js",
+    "jtt": "bin/cli.js",
     "ja-token-trim-mcp": "mcp/server.js"
   },
   "description": "Deterministic Japanese prompt compression for LLMs. No API, no model, no network. Strips keigo, filler and redundancy while protecting code, URLs and quotes.",
@@ -34,29 +35,35 @@
   "main": "src/compress.js",
   "name": "ja-token-trim",
   "scripts": {
+    "test:pack": "node test/pack-check.js",
     "test:types": "tsc --strict --noEmit --module nodenext test/types.test.cts test/types.test.mts",
+    "benchmark:formatters": "node benchmark/formatters.js",
+    "benchmark:expanded": "node benchmark/expanded.js",
     "benchmark": "node benchmark/run.js",
-    "test": "node test/compress.test.js && node test/crush.test.js && node test/must-keep.test.js && node test/packaging.test.mjs",
+    "test": "node test/compress.test.js && node test/crush.test.js && node test/budget.test.js && node test/must-keep.test.js && node test/packaging.test.mjs && node test/run.test.js && node test/formatters.test.js && node test/tokenizer.test.js && node test/r5.test.js && node test/mcp.test.js && node test/history.test.js && node test/r9.test.js && node test/init.test.js && node test/r13.test.js",
     "benchmark:realistic": "node benchmark/realistic-run.js",
     "benchmark:crush": "node benchmark/crush-run.js",
     "benchmark:crush:realistic": "node benchmark/crush-realistic-run.js"
   },
   "types": "src/index.d.ts",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
       "import": "./src/index.mjs",
+      "types": "./src/index.d.ts",
       "require": "./src/compress.js",
       "default": "./src/compress.js"
     },
     "./crush": {
-      "types": "./src/crush.d.ts",
       "import": "./src/crush.mjs",
+      "types": "./src/crush.d.ts",
       "require": "./src/crush.js",
       "default": "./src/crush.js"
     },
-    "./src/compress": "./src/compress.js"
+    "./src/compress": {
+      "types": "./src/index.d.ts",
+      "default": "./src/compress.js"
+    }
   },
   "repository": {
     "type": "git",

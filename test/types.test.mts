@@ -1,5 +1,5 @@
 import trim, {
-  compress, compressWithDiff, estimateTokens, type CompressOptions, type Level,
+  countTokens, compress, compressWithDiff, estimateTokens, type CompressOptions, type Level,
 } from "ja-token-trim";
 import context, {
   crush, retrieve, type CrushOptions, type CrushResult, type Kind, type LineRange,
@@ -10,6 +10,7 @@ const options = {
   protectWords: ["確認"],
   customDict: [["スマートフォン", "スマホ"]],
 } as const satisfies CompressOptions;
+const measured: Promise<number> = countTokens(trim.compress("確認", "balanced", { preset: "coding" }), { tokenizer: "o200k_base" });
 const levels: Level[] = ["light", "balanced", "max"];
 const input = trim.compress("確認してください。");
 for (const level of levels) {
@@ -29,7 +30,7 @@ const kinds: Kind[] = [
   "csv", "tsv", "stack", "diff", "json", "log", "grep", "files", "code", "table", "prose",
 ];
 for (const kind of kinds) {
-  const config: CrushOptions = { kind, maxChars: 128, level: "max" };
+  const config: CrushOptions = { kind, budget: 32, maxChars: 128, level: "max" };
   const result = crush("{}", config) satisfies CrushResult;
   const detected: Kind = result.kind;
   const changed: boolean = result.truncated;
@@ -61,3 +62,11 @@ crush(input, { maxChars: "48" });
 retrieve("id", { start: 1 });
 // @ts-expect-error Cache IDs are strings
 retrieve(1);
+
+const rootApi: { compress: typeof compress, compressWithDiff: typeof compressWithDiff,
+  estimateTokens: typeof estimateTokens, countTokens: typeof countTokens } = trim;
+const crushApi: { crush: typeof crush, retrieve: typeof retrieve } = context;
+// @ts-expect-error The default is the API itself
+trim.default.compress(input);
+// @ts-expect-error The default is the API itself
+context.default.retrieve("id");

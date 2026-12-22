@@ -5,9 +5,11 @@
 const { once } = require("node:events");
 const { compress, estimateTokens } = require("../src/compress.js");
 
-const { crush, retrieve } = require("../src/crush");
+const { createSession } = require("../src/crush");
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const workspace = require("./workspace");
 const TOOLS = [
+  ...workspace.tools,
   {
     name: "crush_context",
     description: "Summarize agent output. Returns JSON with text, counts and a process-local retrieval id.",
@@ -42,7 +44,7 @@ const TOOLS = [
       type: "object",
       properties: {
         text: { type: "string" },
-        preset: { type: "string", enum: ["email", "chat"] },
+        preset: { type: "string", enum: ["email", "chat", "coding"] },
         level: { type: "string", enum: ["light", "balanced", "max"], default: "balanced" },
       },
       required: ["text"],
@@ -55,38 +57,40 @@ const TOOLS = [
   },
 ];
 
-function send(obj) { process.stdout.write(JSON.stringify(obj) + "\n"); }
 
 // Bound buffering even when a client never terminates an oversized line.
 const maxLine = 4 * 1024 * 1024;
-async function serve() {
+async function serve(input, output) {
+  let session = createSession();
+  const send = obj => output.write(JSON.stringify(obj) + "\n");
   let line = "", oversized = false;
-  function finish() {
+  async function finish() {
     try {
       if (oversized) send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request exceeds 4 Mi UTF-16 units" } });
-      else handle(line);
+      else await handle(line, send, session);
     } catch {
       send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } });
     }
     line = "";
     oversized = false;
   }
-  for await (const chunk of process.stdin.setEncoding("utf8")) {
+  for await (const chunk of input.setEncoding("utf8")) {
     const parts = chunk.split(/\r|\n/);
     for (let i = 0; i < parts.length; i++) {
       if (i) {
-        finish();
-        if (process.stdout.writableNeedDrain) await once(process.stdout, "drain");
+        await finish();
+        if (output.writableNeedDrain) await once(output, "drain");
       }
       if (line.length + parts[i].length > maxLine) oversized = true;
       if (!oversized) line += parts[i];
     }
   }
-  finish();
+  await finish();
 }
-serve();
+if (require.main === module) serve(process.stdin, process.stdout);
+module.exports = serve;
 
-function handle(line) {
+async function handle(line, send, session) {
   if (!line.trim()) return;
   let msg;
   try { msg = JSON.parse(line); } catch {
@@ -107,6 +111,7 @@ function handle(line) {
     return;
   }
   if (method === "initialize") {
+    Object.assign(session, createSession());
     send({ jsonrpc: "2.0", id, result: {
       protocolVersion: PROTOCOLS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
       capabilities: { tools: {} },
@@ -121,13 +126,24 @@ function handle(line) {
       send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected tool name and object arguments" } });
       return;
     }
-    if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat"].includes(a.preset))) {
-      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email or chat preset for prompt compression only" } });
+    if (a.preset !== undefined && (name !== "compress_japanese_prompt" || !["email", "chat", "coding"].includes(a.preset))) {
+      send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Expected email, chat or coding preset for prompt compression only" } });
+      return;
+    }
+    const tool = workspace.tools.find(t => t.name === name);
+    if (tool) {
+      try {
+        const text = await workspace.run(tool, a, session.crush);
+        send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      } catch (error) {
+        const message = error.code ? "File unavailable or invalid" : error.message;
+        send({ jsonrpc: "2.0", id, error: { code: -32602, message } });
+      }
       return;
     }
     if (name === "crush_context" || name === "retrieve_original") {
       try {
-        const text = name === "crush_context" ? JSON.stringify(crush(a.text, a)) : retrieve(a.id, a.range);
+        const text = name === "crush_context" ? JSON.stringify(session.crush(a.text, a)) : session.retrieve(a.id, a.range);
         if (text === undefined) throw new Error("Unknown or evicted id");
         send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       } catch (error) {

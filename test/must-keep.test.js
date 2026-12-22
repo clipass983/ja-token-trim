@@ -144,6 +144,24 @@ function contains(text, item) {
 }
 
 const levels = ["light", "balanced", "max"];
+cases.escapes = [
+  "\\` と `ご確認ください。`",
+  "\\``ご確認ください。`",
+  "\\\"\"ご確認ください。\"",
+  "「引用\\」ご確認ください。」",
+  "『引用\\』ご確認ください。』",
+  "“引用\\”ご確認ください。”",
+  "\\\\`ご確認ください。`",
+].map(span => ["お手数ですが、" + span, [span]]);
+cases.permission = [
+  "少し休ませていただけますか",
+  "発表させていただけませんか",
+  "先に帰らせていただけますでしょうか",
+  "資料を読ませていただければ幸いです",
+  "使わせていただきたく存じます",
+  "参加させてくださいませんか",
+  "書かせていただけますか",
+].map(request => ["お手数ですが、" + request + "。", [request.replace(/です$/, "")]]);
 // Keep the entire near miss. The independent preface exercises compression at every level.
 cases.politeBoundaries = [
   "ご協力ありがとうございましたとは言わない",
@@ -211,6 +229,42 @@ cases.scopeAndDirection = [
   "日程を決めさせていただきます",
   "    「引用開始\nご確認ください。\n引用終了」",
 ].map(fragment => ["お手数ですが、" + fragment + "。", [fragment]]);
+cases.safety = [
+  "責任者に承認していただけますか？",
+  "監査チームにこの変更内容を改めてご確認いただけますでしょうか？",
+  "田中に読んでいただけませんか？",
+  "QA担当にテストを実行していただけないでしょうか？",
+  "Aliceにご覧いただけますか？",
+  "理事会にご意見をいただければ幸いです",
+  "本人の許可がない限り実行しない",
+  "例外を除き、外部送信は絶対禁止",
+  "管理者以外は閲覧不可。本人確認が必須",
+  "失敗時のみ再試行。最大3回、間隔は0.25秒以上",
+  "2026-12-31T23:59:59+09:00未満かつ残量≧20%",
+  "0 < n && n <= 12、rate != 0、合計は1,024件以下",
+  "関数checkID_v2()は株式会社青葉の担当者のみ使用可",
+].map(fragment => ["お手数ですが、" + fragment, [fragment]]);
+cases.openings = [
+  ["大変恐縮ですが、担当者から説明していただけますか？", ["担当者から説明していただけますか？"]],
+  ["大変お手数ですが、担当者にご確認お願いします", ["担当者にご確認お願いします"]],
+  ["大変恐縮ですが、承認されない限り実行禁止", ["承認されない限り実行禁止"]],
+  ["大変恐縮ですが、責任者に承認していただけますか？", ["責任者に承認していただけますか？"]],
+  ["- 大変お手数ですが、本人以外は禁止", ["- ", "本人以外は禁止"]],
+  ["お忙しいところ大変恐縮ですが、期限は2027-03-31、件数は3以下", ["期限は2027-03-31、件数は3以下"]],
+  ["ご多忙のところ大変恐れ入りますが、失敗時のみ再試行。例外は設けない", ["失敗時のみ再試行。例外は設けない"]],
+  ["1. 大変恐縮ですが、条件は `n >= 2`、対象は ./src/a.js と https://example.org/v1", ["1. ", "`n >= 2`", "./src/a.js", "https://example.org/v1"]],
+];
+for (const level of levels) {
+  for (const preset of [undefined, "coding", "chat", "email"]) {
+    for (const [input] of cases.openings) {
+      assert.equal(compress(input, level, {preset}), input.replace(/^((?:- |1\. )?)[^、]+、/, "$1"));
+    }
+    const literal = "大変恐縮ですが、確認。";
+    for (const input of ["「" + literal + "」", "```txt\n" + literal + "\n```", "大変恐縮ですが、", "大変恐縮ですが、./src/test.js"]) {
+      assert.equal(compress(input, level, {preset}), input);
+    }
+  }
+}
 let count = 0, passed = 0;
 for (const [group, rows] of Object.entries(cases)) {
   for (const [index, [input, keep]] of rows.entries()) {
@@ -232,3 +286,58 @@ for (const [group, rows] of Object.entries(cases)) {
 const total = count * levels.length;
 console.log(`must-keep: ${count} cases × ${levels.join("/")} — ${passed}/${total} passed (${(100 * passed / total).toFixed(1)}%)`);
 assert.equal(passed, total, "must-keep regressions");
+
+const { compressWithDiff } = require("../src/compress.js");
+const quoted = "責任者に「実行しますか？」を確認していただけますか？";
+for (const level of levels) assert.equal(compress(quoted, level), quoted);
+const generated = [quoted];
+for (const actor of ["責任者", "山田さん", "部門A", "「開発班」", "担当の方", "私の代理人"]) {
+  for (const action of ["承認して", "読んで", "ご確認", "、この内容をもう一度詳しく説明して"]) {
+    for (const ending of ["ますか", "ませんか", "ますでしょうか", "ないでしょうか"]) {
+      const input = actor + "に" + action + "いただけ" + ending + "？";
+      for (const level of levels) assert.equal(compress(input, level), input);
+      generated.push(input);
+    }
+  }
+}
+for (const prefix of ["ありがとうございます。", "お疲れ様です。", "すみません、", "Please "]) {
+  for (const n of [1, 2, 3, 5, 32]) generated.push(prefix.repeat(n) + "確認してください。");
+}
+const thanks = "ありがとうございます。ありがとうございます。確認してください。";
+assert.equal(compress(thanks), "確認して。");
+const document = [
+  "# AGENTS.md / CLAUDE.md", "- [ ] 変更禁止。例外は承認時のみ。  ",
+  "1. 責任者に承認していただけますか？", "> 株式会社スマートフォン",
+  "| date | 2026/12/31 09:00 | x >= 2 |", "git add ./取り組み/申し込み.md",
+  "Please run npm test", "const ている = checkID_v2(3);", "    ご確認ください。",
+  "~~~js", "ご確認ください。", "~~~", "「ご確認ください。」", "https://example.org/申し込み",
+  ...cases.safety.map(row => row[1][0])
+].join("\r\n");
+for (const level of levels) {
+  assert.equal(compress(document + "\r\n- テストを実行してください。", level, {preset:"coding"}),
+    document + "\r\n- テストを実行して。");
+  assert.equal(compress("確認してください。確認してください。", level).match(/確認/g).length, 2);
+}
+const inputs = [
+  ...Object.values(cases).flat().map(row => row[0]), // includes all realistic files
+  ...require("../benchmark/samples.json").map(row => row.text), ...generated, ...Object.values(require("../benchmark/japanese.json")).flat(), document
+];
+let checked = 0;
+for (const preset of [undefined, "email", "chat", "coding"]) {
+  for (const level of levels) {
+    for (const input of inputs) {
+      const out = compress(input, level, {preset});
+      assert.equal(compress(out, level, {preset}), out, [level, preset, input].join("/"));
+      const diff = compressWithDiff(input, level, {preset});
+      assert.equal(diff.text, out);
+      let rebuilt = input;
+      for (const {index, before, after} of diff.changes.reverse()) {
+        assert.equal(rebuilt.slice(index, index + before.length), before);
+        rebuilt = rebuilt.slice(0, index) + after + rebuilt.slice(index + before.length);
+      }
+      assert.equal(rebuilt, out);
+      checked++;
+    }
+  }
+}
+console.log("idempotence and diff replay: " + checked + "/" + checked);

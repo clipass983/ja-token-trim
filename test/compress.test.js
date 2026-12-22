@@ -417,4 +417,24 @@ for (const level of ["light", "balanced", "max"]) {
   }
 }
 require("./seams");
+
+
+for (const level of ["light", "balanced", "max"]) {
+  assert.strictEqual(compress("\\` と `ご確認ください。`", level), "\\` と `ご確認ください。`");
+  const end = level === "max" ? "" : "。";
+  assert.strictEqual(compress("少し休ませていただけますか。", level), "少し休ませていただけますか" + end);
+  assert.strictEqual(compress("見せていただけますか。", level), "見せて" + end);
+  for (const protectedText of ["`abc`", "「abc」", "abc"]) {
+    const input = "えっと、お手数ですが、確認してください。" + protectedText + "ご確認ください。";
+    const diff = require("../src/compress").compressWithDiff(input, level, protectedText === "abc" ? {protectWords:["abc"]} : {});
+    assert.strictEqual(diff.text, "確認して。" + protectedText + "確認して" + end);
+    let replay = input;
+    for (const {index, compressedIndex, before, after} of diff.changes.reverse()) {
+      assert(!before.includes("abc") && !after.includes("abc"));
+      assert.strictEqual(diff.text.slice(compressedIndex, compressedIndex + after.length), after);
+      replay = replay.slice(0,index) + after + replay.slice(index + before.length);
+    }
+    assert.strictEqual(replay, diff.text);
+  }
+}
 console.log("all tests passed");

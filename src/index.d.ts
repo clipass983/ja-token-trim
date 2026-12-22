@@ -1,7 +1,7 @@
 export type Level = "light" | "balanced" | "max";
 export interface CompressOptions {
   /** Explicit protectWords replaces preset defaults. */
-  preset?: "email" | "chat";
+  preset?: "email" | "chat" | "coding";
   /** Words/phrases that must never be rewritten. */
   protectWords?: readonly string[];
   /** [from, to] replacement pairs applied outside protected spans. */
@@ -25,3 +25,7 @@ export declare function compressWithDiff(text: string, level?: Level, options?: 
     ratio: number;
   };
 };
+/** Encoding name, trusted local module path or custom counter. */
+export declare function countTokens(text: string, options: {
+  tokenizer: string | ((text: string) => number | Promise<number>);
+}): Promise<number>;

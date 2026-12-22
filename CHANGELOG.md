@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.7.0 (2026-12-22)
+
+### Release scope and fixes
+
+- Deferred general availability of `jtt init` and `jtt stats`. They require separate opt-ins via `JTT_EXPERIMENTAL_INIT=1` and `JTT_EXPERIMENTAL_STATS=1`.
+- Fixed incorrect command formatting, CRLF handling, stdin and signal forwarding, and queued writes during lossless passthrough above 256 KiB. Added a Windows batch command guard.
+- Hardened MCP workspace and file checks, denied links and more sensitive names, and scoped retrieval IDs to the session.
+- Added Node 22 to cross-platform CI and an offline packed-install smoke test.
+
+### CLI and project setup
+
+- Added the `jtt` alias and `run` command with separate bounded stdout/stderr previews, terminal passthrough and optional byte statistics.
+- Added preview-first `jtt init` with Claude Code and Cursor JSON merges, manual Codex and generic MCP snippets, marked agent instructions, backups and tracked uninstall.
+- Added local CLI reduction history with `jtt stats`, day and week filters, JSON, reset and separate tokenizer measurements and retrieval estimates. Recording defaults off. Set `JTT_NO_STATS=1` to opt out or `JTT_STATS_DIR` to change the directory.
+
+### Japanese compression and token counts
+
+- Added the conservative `coding` preset for Japanese technical Markdown to the API, CLI and MCP. Updated benchmark tables and expanded meaning-preservation tests.
+- Preserved indirect Japanese requests with に-marked actors and fixed repeated-pass changes such as adjacent greetings. Standard compression verifies stability within four passes and keeps repeated instructions. Custom dictionaries remain single-pass.
+- Shortened comma-delimited Japanese courtesy openings such as 大変恐縮ですが、 at line and list starts, including coding mode. Added separate synthetic request and instruction document benchmarks and refreshed measured token counts.
+- Added offline Node.js `countTokens()`, optional js-tiktoken encodings and custom counters, measured CLI and captured command statistics, and opt-in `--token-guard` fallback.
+
+### Context previews and MCP
+
+- Added command-aware Git, test, TypeScript, ESLint and numbered search previews, automatic report detection in `crush()`, and synthetic retention benchmarks (`npm run benchmark:formatters`).
+- Extended Cargo, Go and Git previews, added package-manager and bundler progress summaries and directory grouping for find and rg --files. Added `npm run benchmark:expanded` with optional o200k_base measurements, retention checks and a six-step session.
+- Added experimental importance-ranked token budgets to `crush()`, `jtt` and `jtt run`, with explicit overflow warnings for omitted priority lines, optional measured CLI limits and simultaneous character caps.
+- Added workspace-scoped MCP file previews with numbered outlines, grouped literal search, supplied Git diff summaries and compression statistics. File access defaults to the server working directory with sensitive names and symlinks denied.
+
+### Compatibility and contributions
+
+- Added the coding preset to the browser demo and TypeScript declarations for the legacy `ja-token-trim/src/compress` entry point.
+- Expanded CI to Linux, macOS and Windows on Node 18, 20 and 24. Added contribution guidelines, a formatter request form and a pull request template.
+- Tradeoffs: realistic balanced is 9.1% chars (o200k_base 5.5%) after actor preservation, short-prompt balanced fell from 24.6% to 21.5% for idempotence, and short compression takes about 2.3x longer in absolute terms that remain sub-millisecond. Must-keep grew to 606/606; crush realistic preview is 78.7%. `jtt init`, `jtt stats` and token budgets remain experimental.
+
 ## 0.6.1 (2026-12-21)
 - `crush()` now checks the 50 MiB cache limit before JSON parsing, hashing or splitting, so oversized explicit-JSON input is rejected with `RangeError` without running `JSON.parse` on it.
 - Fixed a tokenizer stack overflow on a top-level JSON string at the cache limit.
