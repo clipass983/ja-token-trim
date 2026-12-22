@@ -4,6 +4,9 @@ const path = require("node:path");
 const { estimateTokens } = require("../src/compress");
 const { loadCounter } = require("../src/tokenizer");
 
+// Fail closed even if the example path exists or resolves through a symlink.
+if (process.env.JTT_WORKSPACE === "/REPLACE/with/project")
+  throw Error("Replace the JTT_WORKSPACE placeholder with a project directory");
 const root = fs.realpathSync.native(process.env.JTT_WORKSPACE ?? process.cwd());
 const rootStat = fs.statSync(root, { bigint: true });
 if (root === path.parse(root).root || !rootStat.isDirectory()) throw Error("Expected workspace directory");

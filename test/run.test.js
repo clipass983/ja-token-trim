@@ -28,6 +28,12 @@ const topHelp = run(cli, "", "--help");
 assert.equal(topHelp.status, 0);
 assert.match(String(topHelp.stdout), /jtt run --help/);
 for (const flag of ["--help", "-h"]) {
+  for (const opts of [["--budget", "100"], ["--level=max", "--stats"]]) {
+    const result = launch(...opts, flag, "--", process.execPath, "-e", "process.exit(42)");
+    assert.equal(result.status, 0);
+    assert.match(String(result.stdout), /Usage: jtt run/);
+    assert.equal(String(result.stderr), "");
+  }
   const help = launch(flag);
   assert.equal(help.status, 0);
   assert.equal(String(help.stderr), "");
@@ -39,6 +45,10 @@ for (const argv of [[], ["--"], ["--capture"], ["--unknown", "--", process.execP
   assert.equal(invalid.status, 2);
   assert.match(String(invalid.stderr), /Usage: jtt run/);
 }
+assert.equal(launch("--level", "light", "--help").status, 0);
+assert.equal(launch("--help", "--", "cmd").status, 0);
+const namedHelp = run("./run.test", "", "--fixture", "--help");
+assert.match(String(namedHelp.stdout), /INFO fixture/);
 const args = ["--help", "-h", "a b", "'quoted\"", "$HOME", "*", "--stats", "a;b"];
 const split = child('write(1,JSON.stringify(process.argv.slice(1)));write(2,"oops");process.exit(37)', [], ...args);
 assert.equal(split.status, 37);

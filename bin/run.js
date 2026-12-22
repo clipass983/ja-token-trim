@@ -82,7 +82,7 @@ async function capture(input, output, level, formatter, measure, budget) {
 module.exports = async function run(args, usage) {
   const split = args.indexOf("--");
   const help = "Usage: jtt run [--budget N] [--level light|balanced|max] [--stats] [--tokenizer NAME [--token-guard]] [--capture|--raw] -- COMMAND [ARGS...]\nExperimental: --budget N";
-  if (args[0] === "--help" || args[0] === "-h") {
+  if (args.slice(0, split < 0 ? args.length : split).some(arg => arg === "--help" || arg === "-h")) {
     console.log(`${help}
 TTY stdin defaults to passthrough. With redirected stdin, capture is automatic.
 --capture closes TTY stdin and previews output. Redirected stdin stays connected.

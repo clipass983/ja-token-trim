@@ -448,6 +448,22 @@ test("plain shortened previews give one next step per successful result", () => 
   const hint = /jtt retrieve|stdin was not saved|Read the source file/;
   try {
     delete process.env[key];
+    let seed = 0xdec22226;
+    const random = () => (seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 2**32;
+    for (let i = 0; i < 24; i++) {
+      const groups = [["--stats"], ["--stats"], ["--json"], ["--audit"],
+        ["--budget=100"], ["--cache-dir",dir], ["--level=max"]]
+        .filter(() => random() < 0.5);
+      const args = [];
+      while (groups.length) args.push(...groups.splice(Math.floor(random()*groups.length),1)[0]);
+      const result = run("../bin/cli",input,"--crush","--max-chars","256",...args);
+      assert.equal(result.status,0,result.stderr);
+      const expected = args.includes("--stats") &&
+        !args.some(a => ["--json","--audit","--budget=100"].includes(a));
+      assert.equal((result.stderr.match(new RegExp(hint,"g")) || []).length, Number(expected),args.join(" "));
+      assert(!result.stderr.includes(dir));
+      if (args.includes("--json")) JSON.parse(result.stdout);
+    }
     const plain = cli("--stats");
     assert.equal(plain.stdout,"fa[... diagnostics omitted, id=61c3a9955801be25]");
     assert.equal(plain.stdout,cli().stdout);

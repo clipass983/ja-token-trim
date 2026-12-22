@@ -273,10 +273,14 @@ for (const file of ["README.md","README.ja.md"]) {
       assert.equal(script,"mcp/server.js");
       assert.deepEqual(args,[]);
       assert.deepEqual(env,{JTT_WORKSPACE:"/REPLACE/with/project"});
-      env.JTT_WORKSPACE = workspace;
+
       const previous = process.env.JTT_WORKSPACE;
       try {
         Object.assign(process.env,env);
+        const placeholder = execute("../mcp/server","");
+        assert.notEqual(placeholder.status,0);
+        assert.match(placeholder.stderr,/Replace the JTT_WORKSPACE placeholder/);
+        process.env.JTT_WORKSPACE = workspace;
         const result = execute("./mcp.test","", "--check-readme", path.join(__dirname,"..",script), dir);
         assert.equal(result.status,0,result.stderr);
         assert.equal(result.stdout.trim(),"session complete");

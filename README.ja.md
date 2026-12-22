@@ -35,7 +35,7 @@ jtt --audit AGENTS.md
 **コマンド出力のプレビュー** — ファイルは不要です。Bash または PowerShell で実行できます。
 
 ```sh
-jtt run --capture --stats -- node -e "console.log('INFO ready\n'.repeat(10))"
+jtt run --capture --stats -- node -e "require('fs').writeSync(1,'INFO ready\n'.repeat(10)+'\n')"
 ```
 
 標準出力には `INFO ready` と `[... 9 repeats omitted]`、末尾に空行が表示されます。`--stats` は標準エラー出力にバイト数を表示します（標準出力は 111 → 36、子プロセスの標準エラー出力は 0 → 0）。

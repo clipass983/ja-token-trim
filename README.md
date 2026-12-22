@@ -35,7 +35,7 @@ jtt --audit AGENTS.md
 **Preview command output** — Run this independently in Bash or PowerShell. No input file is needed.
 
 ```sh
-jtt run --capture --stats -- node -e "console.log('INFO ready\n'.repeat(10))"
+jtt run --capture --stats -- node -e "require('fs').writeSync(1,'INFO ready\n'.repeat(10)+'\n')"
 ```
 
 The preview prints `INFO ready`, then `[... 9 repeats omitted]` and a blank line. `--stats` reports byte counts on stderr (stdout 111 → 36 bytes, child stderr 0 → 0 bytes).
