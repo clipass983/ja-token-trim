@@ -266,6 +266,37 @@ tsc はファイル別に重複件数を、ESLint はファイル・ルール別
 文字数の目標70〜95%に対し Go、ビルド、TS は範囲内、Cargo は上回りました。日本語仕様書は目標30〜40%を下回りました。保持チェックは意味の同一性を保証しません。
 作業模擬の保持チェックは24件中24件、表全体では66件中66件に合格しました。
 
+### プレビューを使い忘れないために
+
+エージェントに大きな出力をプレビューさせるには、次の例を `AGENTS.md` または `CLAUDE.md` に貼り付けます。
+
+```markdown
+jtt があれば、非対話型のテスト・差分・検索の結果をプレビューする。
+出力が多いときは `jtt run --capture -- git diff` を使う（git diff を対象のコマンドに置き換える）。
+jtt がなければ通常のコマンドを使ってよい。
+パッチ、パイプライン、対話型ツール、検索結果の全件が必要な判断には、出力を省略せずそのまま使う。
+編集前に元の行を確認する。実行コストが高い場合や状態を変更する場合は、先に元の出力を保存する。
+```
+
+Bash / Zsh では、必要に応じて次の関数を今のシェルに貼り付けます。
+
+```bash
+jdiff() { jtt run --capture --stats -- git diff "$@"; }
+jtest() {
+  if [ "$#" -eq 0 ]; then
+    printf '%s\n' 'Usage: jtest COMMAND [ARGS...]' >&2
+    return 2
+  fi
+  jtt run --capture --stats -- "$@"
+}
+```
+
+例は `jdiff --stat` と `jtest node --test` です。Windows では Node.js を直接指定します。
+
+```sh
+jtt run --capture --stats -- node --test
+```
+
 ### ライブラリ
 
 ES modules (Node.js 18+)

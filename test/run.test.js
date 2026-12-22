@@ -166,4 +166,46 @@ assert.equal(launch("--level", "bad", "--", process.execPath).status, 2);
 if (process.platform !== "win32")
   for (const signal of ["SIGINT", "SIGTERM"])
     assert.equal(child(`process.kill(process.pid,"${signal}")`).signal, signal);
+
+// Exercise the pasteable code directly so documentation changes are covered.
+{
+  const read = file => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", file), "utf8")
+    .replace(/\r\n/g, "\n");
+  const guides = ["README.md", "README.ja.md"].map(read);
+  const example = read("examples/agent-instructions.md");
+  const snippet = doc => doc.match(/```markdown\n([\s\S]*?)\n```/)[1];
+  assert.ok(snippet(example).includes("jtt run --capture -- git diff"));
+  assert.equal(snippet(guides[0]), snippet(example));
+  const flags = doc => snippet(doc).match(/--[\w-]*/g);
+  assert.deepEqual(flags(guides[1]), flags(example));
+  const functions = guides.map(doc => doc.match(/```bash\n(jdiff\(\)[\s\S]*?)\n```/)[1]);
+  assert.equal(functions[0], functions[1]);
+  for (const doc of guides) assert.ok(doc.includes("jtt run --capture --stats -- node --test"));
+
+  if (process.platform !== "win32") {
+    const { spawnSync } = require("node:child_process");
+    for (const [shell, ...options] of [["bash", "--noprofile", "--norc"], ["zsh", "-f"]]) {
+      // Avoid socket pairs on restricted hosts. Check argv inside the shell.
+      const invoke = (command, expected) => spawnSync(shell, [...options, "-c", `
+        jtt() {
+          [ "$#" = 9 ] && [ "$1" = run ] && [ "$2" = --capture ] &&
+            [ "$3" = --stats ] && [ "$4" = -- ] && [ "$5" = "${expected}" ] &&
+            [ "$6" = "${expected === "git" ? "diff" : "--test"}" ] &&
+            [ "$7" = --help ] && [ "$8" = "a b" ] && [ "$9" = "*.js" ] || return 99
+          return 37
+        }
+        ${functions[0]}
+        ${command}
+      `], { stdio: "ignore", env: { PATH: process.env.PATH }, cwd: __dirname });
+      const missing = invoke("jtest", "");
+      if (missing.error?.code === "ENOENT") continue;
+      assert.ifError(missing.error);
+      assert.equal(missing.status, 2, shell);
+      for (const [command, expected] of [["jdiff", "git"], ["jtest node --test", "node"]]) {
+        const result = invoke(command + ' --help "a b" "*.js"', expected);
+        assert.equal(result.status, 37, shell + " " + command);
+      }
+    }
+  }
+}
 console.log("run wrapper passed");

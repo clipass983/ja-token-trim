@@ -271,6 +271,37 @@ Go, build and TS fell within the 70–95% character target for redundant logs. C
 The Japanese spec missed the 30–40% target. String checks cannot establish semantic equivalence.
 The session passed 24/24 retention checks, with 66/66 across the table.
 
+### Remembering when to preview
+
+Paste this into `AGENTS.md` or `CLAUDE.md` if you want the agent to preview large outputs.
+
+```markdown
+Use jtt for noninteractive previews of tests, diffs and searches when installed.
+For large command outputs use `jtt run --capture -- git diff` (substitute the command).
+If jtt is absent, use ordinary commands.
+Keep exact output for patches, pipelines, interactive tools and decisions requiring all hits.
+Check the original lines before editing. For costly or stateful runs, save the original output first.
+```
+
+Optionally, paste these functions into your current Bash or Zsh session.
+
+```bash
+jdiff() { jtt run --capture --stats -- git diff "$@"; }
+jtest() {
+  if [ "$#" -eq 0 ]; then
+    printf '%s\n' 'Usage: jtest COMMAND [ARGS...]' >&2
+    return 2
+  fi
+  jtt run --capture --stats -- "$@"
+}
+```
+
+Try `jdiff --stat` or `jtest node --test`. On Windows, invoke Node.js directly.
+
+```sh
+jtt run --capture --stats -- node --test
+```
+
 ## Library
 
 ES modules (Node.js 18+)
