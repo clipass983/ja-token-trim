@@ -18,21 +18,27 @@ Japanese is token-expensive: polite, redundant phrasing burns context and rate-l
 
 Node.js 22 or 24 is recommended. Node.js 18 and 20 are EOL and tested for compatibility only.
 
-From this checkout with Node.js 18+ and Bash, install the unreleased CLI locally in your global npm prefix. The final command starts an MCP server that waits for a client on stdio.
+For repeated use, install once from the npm registry.
 
-```bash
-npm install -g .
-jtt run --capture -- printf 'INFO ready\n%.0s' {1..10}
-echo 'ご確認いただけますでしょうか。' | jtt
-ja-token-trim-mcp
+```sh
+npm install -g ja-token-trim
 ```
 
-The Japanese request becomes `確認して。` The command prints ten identical `INFO ready` lines before compression. Its preview is
+Make sure npm’s global binaries are on your PATH. If another command already uses `jtt`, use `ja-token-trim` instead. For a one-off, try `npx -y --package=ja-token-trim jtt --help`. Installation and npx may need registry access. The installed CLI works offline.
 
-```text
-INFO ready
-[... 9 repeats omitted]
+**Audit a prompt** — In a directory containing `AGENTS.md`, report estimated savings without changing the file.
+
+```sh
+jtt --audit AGENTS.md
 ```
+
+**Preview command output** — Run this independently in Bash or PowerShell. No input file is needed.
+
+```sh
+jtt run --capture --stats -- node -e "require('fs').writeSync(1,'INFO ready\n'.repeat(10)+'\n')"
+```
+
+The preview prints `INFO ready`, then `[... 9 repeats omitted]` and a blank line. `--stats` reports byte counts on stderr (stdout 111 → 36 bytes, child stderr 0 → 0 bytes).
 
 ## How it works
 
@@ -265,6 +271,74 @@ Go, build and TS fell within the 70–95% character target for redundant logs. C
 The Japanese spec missed the 30–40% target. String checks cannot establish semantic equivalence.
 The session passed 24/24 retention checks, with 66/66 across the table.
 
+### Remembering when to preview
+
+Paste this into `AGENTS.md` or `CLAUDE.md` if you want the agent to preview large outputs.
+
+```markdown
+Use jtt for noninteractive previews of tests, diffs and searches when installed.
+For large command outputs use `jtt run --capture -- git diff` (substitute the command).
+If jtt is absent, use ordinary commands.
+Keep exact output for patches, pipelines, interactive tools and decisions requiring all hits.
+Check the original lines before editing. For costly or stateful runs, save the original output first.
+```
+
+Optionally, paste these functions into your current Bash or Zsh session.
+
+```bash
+jdiff() { jtt run --capture --stats -- git diff "$@"; }
+jtest() {
+  if [ "$#" -eq 0 ]; then
+    printf '%s\n' 'Usage: jtest COMMAND [ARGS...]' >&2
+    return 2
+  fi
+  jtt run --capture --stats -- "$@"
+}
+```
+
+Try `jdiff --stat` or `jtest node --test`. On Windows, invoke Node.js directly.
+
+```sh
+jtt run --capture --stats -- node --test
+```
+
+### Connect an agent over MCP (optional)
+
+Use the installed `ja-token-trim-mcp` command over stdio. Choose your client's format and manually merge the `jtt` entry, keeping existing servers. This setup never rewrites client files. **Replace `/REPLACE/with/project` with the absolute path of the smallest project directory the agent needs to read.**
+
+**Codex — `config.toml` (TOML)**
+
+```toml
+[mcp_servers.jtt]
+command = "ja-token-trim-mcp"
+args = []
+
+[mcp_servers.jtt.env]
+JTT_WORKSPACE = "/REPLACE/with/project"
+```
+
+**Claude Code — project `.mcp.json` (JSON)**
+
+```json
+{
+  "mcpServers": {
+    "jtt": {
+      "type": "stdio",
+      "command": "ja-token-trim-mcp",
+      "args": [],
+      "env": { "JTT_WORKSPACE": "/REPLACE/with/project" }
+    }
+  }
+}
+```
+
+For either format, keep `env` and change only the launch settings if needed.
+
+- For PATH or shim issues, set `command` to `"node"` and `args` to `["/absolute/path/to/ja-token-trim/mcp/server.js"]`, using the actual absolute path to the installed script.
+- Alternatively, set `command` to `"npx"` and `args` to `["-y", "--package=ja-token-trim", "ja-token-trim-mcp"]`. This may download the package at startup.
+
+Real-client smoke tests are separate from configuration and server tests. Codex CLI was verified during v0.7.0 development. Claude Code remains unverified.
+
 ## Library
 
 ES modules (Node.js 18+)
@@ -296,6 +370,7 @@ const result = compressWithDiff("ご確認ください。ありがとうござ�
 
 ```sh
 ja-token-trim --diff CLAUDE.md
+jtt --preset coding --diff AGENTS.md
 ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
 ```
 
@@ -382,6 +457,10 @@ Run `npx ja-token-trim --crush build.log` or pipe UTF-8 text to `npx ja-token-tr
 
 Library and MCP results include heuristic `originalTokens` and `crushedTokens`. Set `maxChars` (CLI `--max-chars`, minimum 48) to cap each preview including markers. If the structural preview is still too long, you get a sample prioritizing diagnostic lines or a prefix. CSV and TSV support one record per line. Diff previews favor changed lines and stack previews keep the first and last frames.
 
+For a shorter `--crush` preview, add `--stats` to see the next step on stderr. Without disk caching, reopen the source file or save stdin yourself before piping it in. With `--cache-dir`, replace `DIR` with the same private directory, quoting paths with spaces. **Budget mode** shows a shortcut in the preview. Append `--cache-dir DIR` to its `jtt retrieve ID` if you set the directory explicitly. With inherited `JA_TOKEN_TRIM_CACHE_DIR`, run the shortcut in the same environment.
+
+In the library, call `retrieve(result.id, range)` in the same process. The optional `range` uses 1-based line numbers and includes both endpoints.
+
 For cross-process CLI retrieval, use an existing private directory dedicated to this cache. Run `ja-token-trim --crush --cache-dir DIR build.log`, then `ja-token-trim retrieve ID --cache-dir DIR`. You can also set `JA_TOKEN_TRIM_CACHE_DIR`. The cache stores full originals in plaintext, including any credentials or personal data. Avoid shared or synced directories. Setting the environment variable enables disk storage for every CLI `--crush` run that inherits it. The CLI evicts oldest writes above 200 entries or 50 MiB. Entries expire 24 hours after creation and are removed on the next access. Expired files can remain indefinitely without another access. Run `ja-token-trim --clear-cache --cache-dir DIR` to delete all cache entries in that directory. Concurrent access fails while locked. After a crash, wait a minute before retrying.
 
 ### Synthetic agent traces
@@ -417,6 +496,10 @@ See [examples/claude-code-hook.md](examples/claude-code-hook.md) for auditing/co
 ## What it protects
 
 Code fences, inline code, URLs, emails, 「…」/『…』 quotes, numbers with separators, negations and prohibitions (ではない / てはいけない …), plus your `protectWords`. If compression would not shrink the text, the original is returned unchanged.
+
+## For contributors
+
+To test your checkout, run `npm install -g .` from the repository root.
 
 ## License
 

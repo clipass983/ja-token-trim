@@ -31,6 +31,7 @@ const { meter, summary, parseBudget, budgetPreview } = require("./measure");
 let tokenizer, guard = false;
 const files = [];
 const diskCache = require("./cache");
+let explicitCache = false;
 let cacheDir = process.env.JA_TOKEN_TRIM_CACHE_DIR || undefined, maxChars, budget;
 function usage(message) {
   console.error(message);
@@ -55,6 +56,7 @@ for (let i = 0; i < args.length; i++) {
   }
   else if (a === "--clear-cache") clearing = true;
   else if (a === "--cache-dir") {
+    explicitCache = true;
     cacheDir = args[++i];
     if (!cacheDir || cacheDir.startsWith("-")) {
       usage("Expected a cache directory");
@@ -89,12 +91,21 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--audit") audit = true;
   else if (a === "--json") json = true;
   else if (a === "--help" || a === "-h") {
-    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\nExperimental --budget N ranks lines within N tokens (implies --crush).\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR\nExperimental (JTT_EXPERIMENTAL_INIT=1): jtt init [--client auto|codex|claude|cursor|generic|all] [--uninstall] [--write]\nExperimental (JTT_EXPERIMENTAL_STATS=1): jtt stats [--today|--week] [--json] or jtt stats --reset (JTT_NO_STATS=1 disables recording)");
+    console.log("Usage: ja-token-trim [--crush] [--level light|balanced|max] [--preset email|chat|coding] [--stats] [--audit | --check [--threshold N] | --diff] [--json] [file ...]\n--tokenizer o200k_base|cl100k_base|./module.js measures tokens. --token-guard keeps originals on increases.\nReads stdin when no file is given. --audit reports savings without rewriting.\n--check exits 1 above N% token savings (default 0), 2 on errors or skipped inputs. --diff shows changed segments.\nExperimental --budget N ranks lines within N tokens (implies --crush).\n--crush summarizes agent context with stats on stderr. --max-chars N caps previews (minimum 48). CLI cache expires on exit by default.\n--cache-dir DIR or JA_TOKEN_TRIM_CACHE_DIR stores originals in an existing private directory for up to 24h of retrieval.\nUsage: jtt run [OPTIONS] -- COMMAND [ARGS...] (see jtt run --help)\nUsage: ja-token-trim retrieve ID --cache-dir DIR\nUsage: ja-token-trim --clear-cache --cache-dir DIR\nExperimental (JTT_EXPERIMENTAL_INIT=1): jtt init [--client auto|codex|claude|cursor|generic|all] [--uninstall] [--write]\nExperimental (JTT_EXPERIMENTAL_STATS=1): jtt stats [--today|--week] [--json] or jtt stats --reset (JTT_NO_STATS=1 disables recording)");
     process.exit(0);
   } else if (a.startsWith("-")) {
     usage(`Unknown option: ${a} (use -- before filenames beginning with -)`);
   } else files.push(a);
 }
+function originalHint(r) {
+  if (!stats || budget || json || audit || r.charsAfter >= r.charsBefore) return "";
+  if (!cacheDir) return files.length ? " Read the source file for the original." : " stdin was not saved.";
+  const command = `jtt retrieve ${r.id}`;
+  return explicitCache
+    ? ` ${command} --cache-dir DIR (DIR is the same private directory)`
+    : ` ${command} (in the same environment)`;
+}
+
 async function report(name, text, measure) {
   const start = performance.now();
   const reserved = check && /[\uFFFD\uE000-\uE003]/.exec(text);
@@ -105,7 +116,6 @@ async function report(name, text, measure) {
   let out = crushing ? result.text : compress(text, level, { preset });
   const measurement = measure && await measure(text, out, start);
   if (measurement?.guarded) out = text;
-  if (crushing) console.error(`[ja-token-trim] ${name} ${result.kind} ${text.length} -> ${out.length} chars (id=${result.id})`);
   const before = measurement?.before ?? result.originalTokens ?? estimateTokens(text);
   const after = measurement?.after ?? result.crushedTokens ?? estimateTokens(out);
   const pct = before ? ((1 - after / before) * 100).toFixed(1) : "0.0";
@@ -125,6 +135,9 @@ async function main(inputs, measure) {
   }
   const results = [];
   for (const [name, text] of inputs) results.push(await report(name, text, measure));
+  if (crushing) for (const r of results) {
+    console.error(`[ja-token-trim] ${r.name} ${r.kind} ${r.charsBefore} -> ${r.charsAfter} chars (id=${r.id})${originalHint(r)}`);
+  }
   if (!audit) results.forEach((r, i) =>
     history.record(crushing ? "crush" : "compress", inputs[i][1], r.out, r.ms, r));
   if (results.some(r => r.skipped)) process.exitCode = 2;

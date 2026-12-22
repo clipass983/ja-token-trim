@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 (2026-12-22)
+
+- Usability release with no breaking changes and no benchmark changes (realistic balanced -9.1% chars / o200k -5.5%, crush realistic 78.7%, must-keep 606/606).
+- Added a copy-paste agent instruction snippet for AGENTS.md / CLAUDE.md (both READMEs and `examples/agent-instructions.md`) so coding agents route tests, diffs and searches through `jtt run --`, plus `jdiff` / `jtest` shell function samples.
+- Added manual MCP setup examples for Codex (`config.toml`) and Claude Code (`.mcp.json`), verified by parsing the blocks and starting the real server. No automatic config rewriting.
+- Omission previews now show the retrieval next step once per preview; marker bytes are unchanged and paths are never embedded into shell commands.
+- Added `jtt run --help`, moved the global-install recommendation to the top of both READMEs, and pinned README examples to measured byte counts. The MCP server now rejects an unreplaced workspace placeholder.
+
 ## 0.7.0 (2026-12-22)
 
 ### Release scope and fixes

@@ -18,21 +18,27 @@
 
 Node.js 22 または 24 を推奨します。18 と 20 はサポート終了（EOL）のため、互換性の確認のみ行います。
 
-Node.js 18 以上と Bash を使い、このリポジトリのルートから開発版をグローバルにインストールします。最後のコマンドは標準入出力で MCP クライアントの接続を待ちます。
+繰り返し使う場合は、npm レジストリから一度インストールします。
 
-```bash
-npm install -g .
-jtt run --capture -- printf 'INFO ready\n%.0s' {1..10}
-echo 'ご確認いただけますでしょうか。' | jtt
-ja-token-trim-mcp
+```sh
+npm install -g ja-token-trim
 ```
 
-日本語の依頼文は「確認して。」になります。コマンドの出力は、圧縮前の同じ「INFO ready」10行から次の2行になります。
+npm のグローバル実行ファイルの場所を PATH に追加してください。既存のコマンドと `jtt` が競合する場合は `ja-token-trim` を使えます。単発なら `npx -y --package=ja-token-trim jtt --help` で試せます。インストール時や npx での取得時には通信が必要な場合があります。インストール後はオフラインで実行できます。
 
-```text
-INFO ready
-[... 9 repeats omitted]
+**プロンプトの確認** — `AGENTS.md` があるディレクトリで、ファイルを書き換えずに推定削減量を確認します。
+
+```sh
+jtt --audit AGENTS.md
 ```
+
+**コマンド出力のプレビュー** — ファイルは不要です。Bash または PowerShell で実行できます。
+
+```sh
+jtt run --capture --stats -- node -e "require('fs').writeSync(1,'INFO ready\n'.repeat(10)+'\n')"
+```
+
+標準出力には `INFO ready` と `[... 9 repeats omitted]`、末尾に空行が表示されます。`--stats` は標準エラー出力にバイト数を表示します（標準出力は 111 → 36、子プロセスの標準エラー出力は 0 → 0）。
 
 ## 仕組み
 
@@ -260,6 +266,74 @@ tsc はファイル別に重複件数を、ESLint はファイル・ルール別
 文字数の目標70〜95%に対し Go、ビルド、TS は範囲内、Cargo は上回りました。日本語仕様書は目標30〜40%を下回りました。保持チェックは意味の同一性を保証しません。
 作業模擬の保持チェックは24件中24件、表全体では66件中66件に合格しました。
 
+### プレビューを使い忘れないために
+
+エージェントに大きな出力をプレビューさせるには、次の例を `AGENTS.md` または `CLAUDE.md` に貼り付けます。
+
+```markdown
+jtt があれば、非対話型のテスト・差分・検索の結果をプレビューする。
+出力が多いときは `jtt run --capture -- git diff` を使う（git diff を対象のコマンドに置き換える）。
+jtt がなければ通常のコマンドを使ってよい。
+パッチ、パイプライン、対話型ツール、検索結果の全件が必要な判断には、出力を省略せずそのまま使う。
+編集前に元の行を確認する。実行コストが高い場合や状態を変更する場合は、先に元の出力を保存する。
+```
+
+Bash / Zsh では、必要に応じて次の関数を今のシェルに貼り付けます。
+
+```bash
+jdiff() { jtt run --capture --stats -- git diff "$@"; }
+jtest() {
+  if [ "$#" -eq 0 ]; then
+    printf '%s\n' 'Usage: jtest COMMAND [ARGS...]' >&2
+    return 2
+  fi
+  jtt run --capture --stats -- "$@"
+}
+```
+
+例は `jdiff --stat` と `jtest node --test` です。Windows では Node.js を直接指定します。
+
+```sh
+jtt run --capture --stats -- node --test
+```
+
+### MCP でエージェントを接続する（任意）
+
+インストール済みの `ja-token-trim-mcp` を stdio で起動します。クライアントに合う形式を選び、既存の設定を残して `jtt` の項目を手動で統合してください。この手順でクライアントの設定ファイルが自動で書き換わることはありません。**`/REPLACE/with/project` は、読み取りを許可する最小限のプロジェクトディレクトリの絶対パスに必ず置き換えてください。**
+
+**Codex — `config.toml` (TOML)**
+
+```toml
+[mcp_servers.jtt]
+command = "ja-token-trim-mcp"
+args = []
+
+[mcp_servers.jtt.env]
+JTT_WORKSPACE = "/REPLACE/with/project"
+```
+
+**Claude Code — プロジェクト直下の `.mcp.json` (JSON)**
+
+```json
+{
+  "mcpServers": {
+    "jtt": {
+      "type": "stdio",
+      "command": "ja-token-trim-mcp",
+      "args": [],
+      "env": { "JTT_WORKSPACE": "/REPLACE/with/project" }
+    }
+  }
+}
+```
+
+どちらの形式でも `env` はそのままにして、必要に応じて起動方法を変更できます。
+
+- PATH や shim の問題で起動できない場合は、`command` を `"node"`、`args` を `["/absolute/path/to/ja-token-trim/mcp/server.js"]` に変更し、インストール先の実際の絶対パスを指定します。
+- `command` を `"npx"`、`args` を `["-y", "--package=ja-token-trim", "ja-token-trim-mcp"]` にすると、起動時にパッケージがダウンロードされる場合があります。
+
+実クライアントでの動作確認は設定例とサーバーのテストとは別です。Codex CLI は v0.7.0 の開発時に確認済みで、Claude Code は未確認です。
+
 ### ライブラリ
 
 ES modules (Node.js 18+)
@@ -285,6 +359,7 @@ const result = compressWithDiff("ご確認ください。ありがとうござ�
 
 ```sh
 ja-token-trim --diff CLAUDE.md
+jtt --preset coding --diff AGENTS.md
 ja-token-trim --check --threshold 10 CLAUDE.md AGENTS.md
 ```
 
@@ -369,6 +444,10 @@ MCP のリクエストは JSON の記号やエスケープを含めて 1 行あ�
 
 ライブラリと MCP の `originalTokens`、`crushedTokens` は推定値です。`maxChars`（CLI は `--max-chars`、最小 48）で印を含む文字数の上限を指定できます。超過時はエラー行を優先した抜粋か冒頭を返します。CSV・TSV は 1 行 1 レコードに対応します。差分では変更行を、スタックトレースでは先頭と末尾のフレームを優先します。
 
+`--crush` に `--stats` を付けると、短縮時に原文の確認方法が標準エラーに表示されます。ディスク保存を使わない場合は元ファイルを開いてください。標準入力は事前に保存しておきます。`--cache-dir` を指定した場合は、`DIR` を同じ非公開ディレクトリに置き換え、空白を含むパスは引用符で囲みます。**予算モード**のプレビューにある `jtt retrieve ID` にも、明示指定した場合は `--cache-dir DIR` を追加してください。`JA_TOKEN_TRIM_CACHE_DIR` を継承した場合は同じ環境でそのまま実行できます。
+
+ライブラリでは同一プロセスで `retrieve(result.id, range)` を呼びます。省略可能な `range` は 1 始まりの行番号で、開始行と終了行を含みます。
+
 専用の非公開ディレクトリを用意し、`ja-token-trim --crush --cache-dir DIR build.log` の後に `ja-token-trim retrieve ID --cache-dir DIR` で原文を復元できます。環境変数 `JA_TOKEN_TRIM_CACHE_DIR` でも指定できます。認証情報や個人情報も含め、原文全体が平文で残ります。共有・同期フォルダは避けてください。環境変数を設定すると、それを引き継ぐすべての CLI の `--crush` 実行で保存されます。上限は 200 件、50 MiB で、保存から 24 時間後に失効し、次回アクセス時に削除されます。再アクセスがなければ失効後もファイルは残ります。`ja-token-trim --clear-cache --cache-dir DIR` で指定先のキャッシュを全件削除できます。同時アクセス時はエラーになります。異常終了後は 1 分待ってから再試行してください。
 
 ### 合成データによる測定
@@ -396,5 +475,9 @@ MCP のリクエストは JSON の記号やエスケープを含めて 1 行あ�
 実出力に寄せた架空のツール出力コーパス（`npm run benchmark:crush:realistic`、69,526文字、実ユーザーデータなし）では合計文字数が78.7%削減され、保持チェックの漏れはありませんでした。
 
 繰り返しや整形済み JSON を含む合成例 12 件の結果です。実際の節約量は入力の構造、トークナイザー、原文の再取得頻度によって変わります。形式や外れ値の判定には限界があり、重要な行が省略されたり順序が変わったりします。JSON の解析、コードの実行、正確な文言の確認には原文を使ってください。
+
+## 開発に参加する場合
+
+チェックアウトしたコードを試すには、リポジトリのルートで `npm install -g .` を実行します。
 
 ライセンス: MIT。English README: [README.md](README.md)
