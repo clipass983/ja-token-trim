@@ -16,7 +16,14 @@ jobs:
       - run: npm install --ignore-scripts
       - run: npm run test:types
       - run: node test/compress.test.js
-      - run: node test/crush.test.js
+      - name: test crush
+        shell: bash
+        run: |
+          set +e
+          node test/crush.test.js > /tmp/crush.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/crush.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
       - run: node test/budget.test.js
       - run: node test/must-keep.test.js
       - run: node test/packaging.test.mjs
@@ -24,7 +31,14 @@ jobs:
       - run: node test/formatters.test.js
       - run: node test/tokenizer.test.js
       - run: node test/r5.test.js
-      - run: node test/mcp.test.js
+      - name: test mcp
+        shell: bash
+        run: |
+          set +e
+          node test/mcp.test.js > /tmp/mcp.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then tail -c 3000 /tmp/mcp.log | sed 's/%/%25/g' | awk '{printf "::error::%s%%0A", $0}'; echo; fi
+          exit $code
       - run: node test/history.test.js
       - run: node test/r9.test.js
       - run: node test/init.test.js
