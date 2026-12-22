@@ -1,2 +1,3 @@
 bin/cli.js text eol=lf
 mcp/server.js text eol=lf
+benchmark/** text eol=lf

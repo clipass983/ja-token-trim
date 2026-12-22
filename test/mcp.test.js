@@ -18,7 +18,7 @@ function session(env = {}) {
     checks.push(response => {
       assert.equal(response.id,id);
       if (!verify) return assert.equal(response.error?.code,-32602,name);
-      assert.ifError(response.error);
+      assert.ifError(response.error && new Error(name+" #"+id+": "+response.error.message));
       verify(name ? response.result.content[0].text : response.result.tools);
     });
   }

@@ -29,8 +29,21 @@ function resolve(input) {
   check(typeof input === "string" && input && !/[\0]|%(?:00|2e|2f|5c|25)/i.test(input) &&
     (path.sep === "\\" || !input.includes("\\")) &&
     !input.split(/[\\/]/).includes(".."), "Invalid path");
-  const target = path.resolve(root, input);
-  const rel = path.relative(root, target);
+  let target = path.resolve(root, input);
+  let rel = path.relative(root, target);
+  // Absolute inputs through a symlinked workspace prefix (macOS
+  // /var -> /private/var) look outside lexically; canonicalize only
+  // then, so in-workspace symlinks still hit the denial below.
+  if (path.isAbsolute(input) && (path.isAbsolute(rel) || rel.split(path.sep)[0] === "..")) {
+    try {
+      const canonical = fs.realpathSync.native(target);
+      const canonicalRel = path.relative(root, canonical);
+      if (!path.isAbsolute(canonicalRel) && canonicalRel.split(path.sep)[0] !== "..") {
+        target = canonical;
+        rel = canonicalRel;
+      }
+    } catch { /* keep lexical */ }
+  }
   check(!path.isAbsolute(rel) && rel.split(path.sep)[0] !== "..", "Outside workspace");
   check(same(rootStat, fs.lstatSync(root, { bigint: true })), "Workspace changed");
   let current = root;
