@@ -16,6 +16,9 @@ function location() {
     rest.unshift(path.basename(dir));
     dir = path.dirname(dir);
   }
+  // The specified directory itself (or its nearest existing part)
+  // must not be a link; symlinked parents above it are environment.
+  if (fs.lstatSync(dir).isSymbolicLink()) throw Error("Linked stats directory");
   const file = path.join(fs.realpathSync(dir), ...rest, "stats.jsonl");
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error("Invalid stats file");
