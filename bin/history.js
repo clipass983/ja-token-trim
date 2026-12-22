@@ -42,14 +42,23 @@ function record(category, input, output, ms, measurement) {
     const file = location();
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const c = fs.constants;
-    const fd = fs.openSync(file, c.O_CREAT | c.O_APPEND | c.O_WRONLY | c.O_NOFOLLOW | c.O_NONBLOCK, 0o600);
-    try {
-      const stat = fs.fstatSync(fd);
-      if (!stat.isFile() || stat.nlink !== 1) return;
-      if (process.platform !== "win32" && (stat.mode & 0o077)) fs.fchmodSync(fd, 0o600);
-      // One append per event. A leading delimiter isolates an interrupted last write.
-      fs.writeSync(fd, "\n" + JSON.stringify(event) + "\n");
-    } finally { fs.closeSync(fd); }
+    // Concurrent appends can hit sharing violations on Windows; retry
+    // briefly instead of silently dropping the event.
+    for (let attempt = 0; ; attempt++) {
+      let fd;
+      try {
+        fd = fs.openSync(file, c.O_CREAT | c.O_APPEND | c.O_WRONLY | c.O_NOFOLLOW | c.O_NONBLOCK, 0o600);
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile() || stat.nlink !== 1) return;
+        if (process.platform !== "win32" && (stat.mode & 0o077)) fs.fchmodSync(fd, 0o600);
+        // One append per event. A leading delimiter isolates an interrupted last write.
+        fs.writeSync(fd, "\n" + JSON.stringify(event) + "\n");
+        return;
+      } catch (error) {
+        if (attempt >= 50 || !["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + attempt * 2);
+      } finally { if (fd !== undefined) fs.closeSync(fd); }
+    }
   } catch { /* Local history must never interrupt output. */ }
 }
 
