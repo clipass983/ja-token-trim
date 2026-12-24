@@ -26,6 +26,14 @@ npm install -g ja-token-trim
 
 Make sure npm’s global binaries are on your PATH. If another command already uses `jtt`, use `ja-token-trim` instead. For a one-off, try `npx -y --package=ja-token-trim jtt --help`. Installation and npx may need registry access. The installed CLI works offline.
 
+**Compress Japanese text** — Send text on stdin, or pass a UTF-8 file. Neither command modifies the input. Both print `確認して。` for this sample.
+
+```sh
+printf '%s\n' 'ご確認ください。' | jtt
+printf '%s\n' 'ご確認ください。' > prompt.txt
+jtt prompt.txt
+```
+
 **Audit a prompt** — In a directory containing `AGENTS.md`, report estimated savings without changing the file.
 
 ```sh

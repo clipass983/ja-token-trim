@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Put direct Japanese text compression first in both quick starts, with verified stdin and file examples.
+- Add runnable `compress()`, crush/retrieve and MCP setup examples.
+- Expand fork and testing guidance; add a private security reporting policy and consistent editor defaults.
+- Point the package homepage to the live demo and bugs link to GitHub issues.
+
 ## 0.7.1 (2026-12-22)
 
 - Usability release with no breaking changes and no benchmark changes (realistic balanced -9.1% chars / o200k -5.5%, crush realistic 78.7%, must-keep 606/606).
