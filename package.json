@@ -1,4 +1,5 @@
 {
+  "bugs": "https://github.com/clipass983/ja-token-trim/issues",
   "bin": {
     "ja-token-trim": "bin/cli.js",
     "jtt": "bin/cli.js",
@@ -69,6 +70,6 @@
     "type": "git",
     "url": "git+https://github.com/clipass983/ja-token-trim.git"
   },
-  "homepage": "https://github.com/clipass983/ja-token-trim#readme",
+  "homepage": "https://clipass983.github.io/ja-token-trim/",
   "author": "clipasu"
 }
