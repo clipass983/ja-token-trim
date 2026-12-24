@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 (2026-12-24)
 
 - Put direct Japanese text compression first in both quick starts, with verified stdin and file examples.
 - Add runnable `compress()`, crush/retrieve and MCP setup examples.
